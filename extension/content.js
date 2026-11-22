@@ -54,7 +54,7 @@
   document.documentElement.append(host);
   const $ = selector => root.querySelector(selector);
   let current = '', generation = 0, busy = false, enabled = false, picking = false, custom = null;
-  let lastStatus = 0, failure = false, lastSubmit = '', lastReplace = true;
+  let lastStatus = 0, failure = false, lastSubmit = '', lastReplace = true, statusTrouble = false, statusOk = false;
   let game = '', lifecycle = null, roomPath = '';
   const usedInRoom = new Set();
   // The raw text of every used answer this game, for short-form matching (see sameThing).
@@ -230,7 +230,7 @@
     try {
       return await Promise.race([
         chrome.runtime.sendMessage(data),
-        new Promise(resolve => { timer = setTimeout(() => resolve({error: 'Extension response timed out. Click Retry. If it happens again, reload the extension and refresh Krillion.'}), data.type === 'suggest' ? 18000 : 4000); })
+        new Promise(resolve => { timer = setTimeout(() => resolve({timedOut: true, error: 'Krillify is taking too long to respond. Click Retry. If it keeps happening, reload the extension and refresh Krillion.'}), data.type === 'suggest' ? 18000 : 6000); })
       ]);
     }
     catch { return {error: 'Extension reloaded. Refresh the game page.'}; }
@@ -287,8 +287,11 @@
     $('#status').textContent = replace ? 'Finding obscure answers…' : 'Filling the empty slot…';
     const avoid = (replace ? (skipShown ? cards() : []) : keep).flatMap(button => button.answerTexts);
     let result;
-    try { result = await send({type: 'suggest', game, prompt, want: need, topUp: !replace, excluded: [...avoid, ...usedInRoom, ...usedText]}); }
-    catch { result = {error: 'Could not load suggestions. Click Retry.'}; }
+    const request = {type: 'suggest', game, prompt, want: need, topUp: !replace, excluded: [...avoid, ...usedInRoom, ...usedText]};
+    try {
+      result = await send(request);
+      if (result?.timedOut && version === generation) result = await send(request);
+    } catch { result = {error: 'Could not load suggestions. Click Retry.'}; }
     if (version !== generation) return;
     busy = false;
     if (result?.error || !Array.isArray(result?.answers)) {
@@ -321,8 +324,13 @@
     if (Date.now() - lastStatus > 2500) {
       lastStatus = Date.now();
       const status = await send({type: 'status', game});
-      if (status?.error) { if (!busy && !cards().length) $('#status').textContent = status.error; return; }
+      if (status?.error) {
+        if (!statusOk && !busy && !cards().length && !failure) { $('#status').textContent = status.error; statusTrouble = true; }
+        return;
+      }
+      if (statusTrouble) { statusTrouble = false; $('#status').textContent = current ? '' : 'Ready. Open a room to begin.'; }
       const wasEnabled = enabled; enabled = !!status?.enabled;
+      if (!statusOk) { statusOk = true; if (enabled && !current) $('#status').textContent = 'Ready. Open a room to begin.'; }
       if (!enabled) {
         if (wasEnabled) { ++generation; busy = false; $('#choices').replaceChildren(); }
         $('#status').textContent = status?.error || 'Paused — open Settings to enable.'; updateButtons();

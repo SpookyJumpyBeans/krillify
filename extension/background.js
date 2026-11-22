@@ -241,7 +241,7 @@ async function handle(message, sender, controller) {
       source = 'AI estimate';
     }
   }
-  if (!picks.length) throw new Error(settings.apiKey ? 'No unused answers available for this prompt. Try another prompt or reset history in Settings.' : 'No answer bank for this prompt. Add an API key in Settings for automatic suggestions.');
+  if (!picks.length) throw new Error(settings.apiKey ? 'No unused answers available for this prompt. Try another prompt or reset history in Settings.' : 'No banked answers for this category yet. Add an OpenAI API key in Settings to get suggestions for every category.');
   return serial(async () => {
     if (controller?.signal.aborted) throw new Error('Request cancelled because the prompt changed.');
     // Network calls run outside the storage lock. Merge against the latest state so other
