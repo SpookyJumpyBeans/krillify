@@ -1,9 +1,9 @@
 ![Krillify: deep cuts, quick picks. A glowing pufferfish in a pixel-art ocean.](assets/krillify-banner.png)
 
 <p align="center">
-  <img alt="Version 1.6.3" src="https://img.shields.io/badge/version-1.6.3-4de3ff?style=for-the-badge&labelColor=0b1a2b">
-  <img alt="Works on Chrome and Edge" src="https://img.shields.io/badge/works_on-Chrome_%C2%B7_Edge-ffd166?style=for-the-badge&logo=googlechrome&logoColor=ffd166&labelColor=0b1a2b">
-  <img alt="Manifest V3" src="https://img.shields.io/badge/manifest-V3-9ce8cb?style=for-the-badge&labelColor=0b1a2b">
+  <a href="https://chromewebstore.google.com/detail/kbebohcmldfemnechehdamgcodiacikc"><img alt="Chrome Web Store version" src="https://img.shields.io/chrome-web-store/v/kbebohcmldfemnechehdamgcodiacikc?style=for-the-badge&label=chrome%20web%20store&color=4de3ff&labelColor=0b1a2b&logo=googlechrome&logoColor=4de3ff"></a>
+  <a href="https://chromewebstore.google.com/detail/kbebohcmldfemnechehdamgcodiacikc"><img alt="Chrome Web Store users" src="https://img.shields.io/chrome-web-store/users/kbebohcmldfemnechehdamgcodiacikc?style=for-the-badge&color=ffd166&labelColor=0b1a2b"></a>
+  <a href="https://chromewebstore.google.com/detail/kbebohcmldfemnechehdamgcodiacikc"><img alt="Chrome Web Store rating" src="https://img.shields.io/chrome-web-store/rating/kbebohcmldfemnechehdamgcodiacikc?style=for-the-badge&color=9ce8cb&labelColor=0b1a2b"></a>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-9ce8cb?style=for-the-badge&logo=opensourceinitiative&logoColor=9ce8cb&labelColor=0b1a2b">
 </p>
 
@@ -47,9 +47,15 @@ Click a suggestion to fill the answer box, then submit it yourself. Krillify tra
 
 ## Install
 
+**[Add Krillify from the Chrome Web Store](https://chromewebstore.google.com/detail/kbebohcmldfemnechehdamgcodiacikc)**. It works in Chrome, and in Microsoft Edge from the same page once you allow extensions from other stores.
+
+Settings opens after you install, with suggestions already on. Open a room at [krillion.io/party](https://krillion.io/party) and the panel appears beside the game. The 319 categories in the shared bank need no API key. To get suggestions for every category, add your own [OpenAI API key](https://platform.openai.com/api-keys) in Settings; AI requests use your own account and may incur charges. There are no shared keys or credits bundled in the extension.
+
+### Run from source
+
 No build step, package install, or server is needed.
 
-1. Download this repository using **Code → Download ZIP**, then extract it. You can also clone it:
+1. Clone the repository, or download it with **Code → Download ZIP** and extract it:
 
    ```sh
    git clone https://github.com/SpookyJumpyBeans/krillify.git
@@ -58,11 +64,11 @@ No build step, package install, or server is needed.
 2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
 3. Enable **Developer mode** and click **Load unpacked**.
 4. Select the **`extension` folder inside this repository**. That is the folder containing `manifest.json`.
-5. Open Krillify from the browser's Extensions menu.
-6. Add your [OpenAI API key](https://platform.openai.com/api-keys), enable recommendations, and save. The default model is `gpt-4.1-mini`; your account must have access to the configured model.
-7. Refresh Krillion and enter a Puffer Party room.
+5. Refresh Krillion and enter a Puffer Party room.
 
-**The source is free. AI requests use your own API account and may incur charges.** There are no shared keys or credits bundled in the extension. Without a key, prompts in the shared bank, five starter prompts, and your imported banks work locally. Starter prompts: "Name an insect", "Name an egg dish", "Name a country in East Africa", "Name something that uses steam", and "Name a building material". These original lists contain 57 candidates, ordered by estimated obscurity; they are not verified against the game's answer database.
+A source build has the maintainer section in Settings; the store build doesn't. Don't run both at once, or Krillion shows two panels.
+
+Without a key, the shared bank, five starter prompts, and your imported banks work locally. Starter prompts: "Name an insect", "Name an egg dish", "Name a country in East Africa", "Name something that uses steam", and "Name a building material". These original lists contain 57 candidates, ordered by estimated obscurity; they are not verified against the game's answer database.
 
 ## During a game
 
