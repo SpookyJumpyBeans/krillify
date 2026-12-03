@@ -189,6 +189,7 @@ node tests/worker-install.cjs
 node tests/dives.cjs
 node tests/ai-providers.cjs
 node tests/solo-events.cjs
+node tests/fetch-party.cjs
 ```
 
 ## Comparing models

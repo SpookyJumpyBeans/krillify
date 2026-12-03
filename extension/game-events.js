@@ -171,11 +171,22 @@
       }
     }).catch(() => {});
   }
-  if (fetchType) window.fetch = function (input, init) {
-    const response = fetchType.apply(this, arguments);
-    try { observe(input, init, response); } catch {}
-    return response;
-  };
+  // Puffer Party reads the live feed, so the fetch wrapper stays off Party pages. With it in place
+  // Chrome lists the site's own failed requests as Krillify errors, since Krillify is in the call
+  // chain. Moving from Party to a solo game without a page load installs it then.
+  const onParty = () => /^\/party(?:\/|$)/i.test(location.pathname || '/');
+  let wrapped = false;
+  function wrapFetch() {
+    if (wrapped || !fetchType) return;
+    wrapped = true;
+    window.fetch = function (input, init) {
+      const response = fetchType.apply(this, arguments);
+      try { observe(input, init, response); } catch {}
+      return response;
+    };
+  }
+  if (!onParty()) wrapFetch();
+  else { const timer = setInterval(() => { if (!onParty()) { clearInterval(timer); wrapFetch(); } }, 1000); }
   window.addEventListener('message', event => {
     if (event.source === window && event.origin === location.origin && event.data?.channel === 'krillify-request-state')
       for (const [scope, prompts] of known) say({puzzle: {scope, prompts}});
