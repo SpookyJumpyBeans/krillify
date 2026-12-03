@@ -30,7 +30,7 @@
     .pick.filled{box-shadow:0 0 0 2px var(--abyss),0 0 0 4px var(--cyan),0 0 16px rgba(77,227,255,.35)}
     .num{flex:none;width:22px;height:22px;display:grid;place-items:center;font-size:16px;color:var(--abyss);background:var(--cyan)}
     .body{flex:1;min-width:0}
-    .pick b{display:block;font-weight:400;font-size:21px;line-height:1;letter-spacing:.6px;overflow-wrap:anywhere}
+    .pick b{display:block;font-weight:400;font-size:21px;line-height:1;letter-spacing:.6px;overflow-wrap:break-word}
     .pick small:empty{display:none}
     .pick small{display:block;font-size:14px;line-height:1.1;color:var(--dim);margin-top:3px;letter-spacing:.3px}
     .slot{align-items:center;justify-content:center;font-size:14px;letter-spacing:2.9px;color:var(--dim);text-transform:uppercase;background:transparent;box-shadow:inset 0 0 0 2px var(--hair)}
@@ -51,20 +51,21 @@
     #pick.on{color:var(--cyan);border-color:var(--cyan)}
     .pick.typing{box-shadow:0 0 0 2px var(--abyss),0 0 0 4px var(--cyan),0 0 16px rgba(77,227,255,.35);animation:pulse 1.1s steps(2) infinite}
     .tier{flex:none;font-size:12px;line-height:1;letter-spacing:1.4px;text-transform:uppercase;white-space:nowrap;padding:3px 5px 2px;color:var(--t);box-shadow:inset 0 0 0 1px var(--t)}
-    .tier.krillion{--t:#ffd166;text-shadow:0 0 8px rgba(255,209,102,.5)}.tier.deepcut{--t:var(--cyan)}.tier.rare{--t:#9ce8cb}.tier.tooclever{--t:#c3a6ff}.tier.schooler{--t:var(--drift)}.tier.plankton{--t:var(--dim)}
+    /* The game's own tier colours: one in a krillion yellow, deep cut purple, rare red, schooler blue. */
+    .tier.krillion{--t:#ffd84d;text-shadow:0 0 8px rgba(255,216,77,.5)}.tier.deepcut{--t:#b98cff}.tier.rare{--t:#ff6b6b}.tier.schooler{--t:#5aa9ff}.tier.tooclever{--t:var(--drift)}.tier.plankton{--t:var(--dim)}
     .skip{flex:none;width:20px;height:20px;display:grid;place-items:center;font-size:18px;line-height:1;color:var(--dim);margin-right:-2px}
     .skip:hover{color:var(--warn)}
     .pick:not(:hover):not(:focus-visible) .skip{opacity:.45}
     .fine{font-size:14px;line-height:1.2;color:var(--drift);margin-top:12px;padding-top:10px;border-top:2px dashed var(--hair)}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-    </style><section><header><h2>KRILL<span>IFY</span></h2><div class="rule"></div><button id="min" aria-label="Minimize" title="Minimize">−</button></header><main><span class="label">Category</span><p id="prompt" class="idle">Waiting for a prompt…</p><span class="label">Deep cuts</span><div id="choices" aria-live="polite"></div><p id="status" role="status">Checking settings…</p><footer><button id="next">Next</button><button id="pick" title="Click the prompt text on the page">Pick</button><button id="settings">Settings</button></footer><p class="fine">Click or press Alt+number to type an answer. You press Enter. × skips one.</p></main></section>`;
+    </style><section><header><h2>KRILL<span>IFY</span></h2><div class="rule"></div><button id="min" aria-label="Minimize" title="Minimize">−</button></header><main><span class="label">Category</span><p id="prompt" class="idle">Waiting for a prompt…</p><span class="label">Deep cuts</span><div id="choices" aria-live="polite"></div><p id="status" role="status">Checking settings…</p><footer><button id="next">Next</button><button id="pick" title="Click the prompt text on the page">Pick</button><button id="settings">Settings</button></footer><p class="fine">Click or press Alt+number to play an answer. In solo games you press Enter. × skips one.</p></main></section>`;
   document.documentElement.append(host);
   const $ = selector => root.querySelector(selector);
   let current = '', generation = 0, busy = false, enabled = false, picking = false, custom = null;
   let lastStatus = 0, failure = false, lastSubmit = '', lastReplace = true, statusTrouble = false, statusOk = false;
   let game = '', lifecycle = null, roomPath = '';
   // Settings the panel follows: how many cards, how answers are typed, and auto-typing.
-  let slots = 3, typingSpeed = 'natural', autoType = false, autoArmed = true, typingJob = null;
+  let slots = 3, typingSpeed = 'natural', autoType = false, autoSubmit = false, autoArmed = true, typingJob = null;
   // Solo modes: Daily Dive at "/", Unlimited, and the themed packs.
   const soloPath = () => /^\/(?:$|unlimited(?:\/|$)|packs\/|(?:lexicon|movies|sports|geography|music)(?:\/|$))/.test(location.pathname);
   const partyPath = () => /^\/party(?:\/|$)/.test(location.pathname);
@@ -343,7 +344,7 @@
     const num = document.createElement('span'); num.className = 'num';
     const body = document.createElement('span'); body.className = 'body';
     const title = document.createElement('b'); title.textContent = item.answer;
-    const tierNames = {krillion: '1 in a krillion', deepcut: 'deep cut', rare: 'rare', tooclever: 'too clever', schooler: 'schooler', plankton: 'plankton'};
+    const tierNames = {krillion: 'krillion', deepcut: 'deep cut', rare: 'rare', tooclever: 'too clever', schooler: 'schooler', plankton: 'plankton'};
     let tier = null;
     if (tierNames[item.tier]) { tier = document.createElement('span'); tier.className = 'tier ' + item.tier; tier.textContent = tierNames[item.tier]; }
     // Skip: drop this card for the current prompt without counting it as used.
@@ -360,10 +361,15 @@
     button.addEventListener('click', () => fill(button));
     return button;
   }
-  // Put a card's answer in the game box: typed a character at a time like a person would, or all
-  // at once with typing set to instant. Typing stops if the prompt changes, the box goes away, or
-  // you type in it yourself. Krillify never presses Enter; you submit.
-  const speeds = {fast: [30, 70], natural: [70, 140], slow: [120, 220]};
+  // Put a card's answer in the game box, typed a character at a time like a person would, or all
+  // at once with typing set to instant. In Puffer Party it then presses the game's Send button, on
+  // your turn only. In solo modes you submit. Typing stops if the prompt or turn changes, the box
+  // goes away, someone plays that answer, or you type in the box yourself.
+  const speeds = {
+    fast: {key: [35, 75], start: [180, 380], finish: [150, 330], space: [75, 125]},
+    natural: {key: [75, 145], start: [380, 750], finish: [300, 650], space: [150, 280]},
+    slow: {key: [130, 230], start: [500, 950], finish: [450, 850], space: [230, 440]}
+  };
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const between = ([low, high]) => low + Math.random() * (high - low);
   function setValue(input, value, data) {
@@ -371,32 +377,50 @@
     Object.getOwnPropertyDescriptor(proto, 'value').set.call(input, value);
     input.dispatchEvent(data === undefined ? new Event('input', {bubbles: true}) : new InputEvent('input', {bubbles: true, inputType: 'insertText', data}));
   }
-  async function fill(button) {
-    const item = button.item;
+  const sendButton = input => input.closest('.ds-dock-inner')?.querySelector('button[aria-label="Send answer"]')
+    || document.querySelector('.pf-root button[aria-label="Send answer"]');
+  // submit: press Send when done (Puffer Party only). Auto-type passes the auto-submit setting.
+  async function fill(button, {submit = true} = {}) {
+    const item = button.item, answer = item.answer;
     if (alreadyUsed(item)) { button.remove(); renumber(); $('#status').textContent = 'That answer was already used. Choose another.'; refill(); return; }
     const input = gameInput();
     if (!input) { $('#status').textContent = 'Answer box isn’t available yet. Wait for your turn.'; return; }
-    const job = typingJob = {}, prompt = current;
-    for (const other of cards()) { other.classList.toggle('filled', other === button); other.classList.toggle('typing', other === button && typingSpeed !== 'instant'); }
+    const party = partyPath();
+    if (party && !myTurn(input)) { $('#status').textContent = 'Wait until it’s your turn to send an answer.'; return; }
+    const job = typingJob = {}, prompt = current, timing = speeds[typingSpeed];
+    // Compare the box loosely: a game may change case as you type.
+    const ok = expected => typingJob === job && current === prompt && input.isConnected && !input.disabled && gameInput() === input &&
+      input.value.toLowerCase() === expected.toLowerCase() && (!party || myTurn(input)) && !alreadyUsed(item);
+    const stop = () => { if (typingJob === job) $('#status').textContent = 'Typing stopped: the turn or prompt changed, or the box was edited.'; };
+    for (const other of cards()) { other.classList.toggle('filled', other === button); other.classList.toggle('typing', other === button && !!timing); }
     input.focus();
     try {
-      if (typingSpeed === 'instant' || !speeds[typingSpeed]) { setValue(input, item.answer); }
-      else {
-        const timing = speeds[typingSpeed];
+      const before = input.value;
+      if (timing) {
+        $('#status').textContent = `Typing “${answer}”…`;
+        await pause(between(timing.start));
+        if (!ok(before)) return stop();
         let typed = '';
         setValue(input, '');
-        $('#status').textContent = `Typing “${item.answer}”…`;
-        for (const letter of Array.from(item.answer)) {
-          await pause(letter === ' ' ? between(timing) * 1.8 : between(timing));
-          // Compare loosely: a game may change case as you type.
-          if (typingJob !== job || current !== prompt || !input.isConnected || input.disabled || input.value.toLowerCase() !== typed.toLowerCase()) {
-            if (typingJob === job) $('#status').textContent = 'Typing stopped.';
-            return;
-          }
-          typed += letter; setValue(input, typed, letter);
+        const letters = Array.from(answer);
+        for (let i = 0; i < letters.length; i++) {
+          if (!ok(typed)) return stop();
+          typed += letters[i]; setValue(input, typed, letters[i]);
+          if (i < letters.length - 1) await pause(between(letters[i] === ' ' ? timing.space : timing.key));
         }
+        if (party && submit) await pause(between(timing.finish));
+      } else {
+        if (!ok(before)) return stop();
+        setValue(input, answer);
+        if (party && submit) await pause(0); // Let the game render its Send state.
       }
-      $('#status').textContent = 'Typed. Press Enter in the game to submit.';
+      if (!ok(answer)) return stop();
+      if (!party || !submit) { $('#status').textContent = 'Typed. Press Enter in the game to submit.'; return; }
+      const send = sendButton(input);
+      if (!visible(send) || send.disabled) { $('#status').textContent = 'Typed, but the game’s Send button isn’t available. Press Enter to submit.'; return; }
+      // The click listener below records the answer, like a Send you clicked yourself.
+      send.click();
+      $('#status').textContent = `Sent “${answer}”.`;
     } finally {
       button.classList.remove('typing');
       if (typingJob === job) typingJob = null;
@@ -458,7 +482,7 @@
       }
       if (statusTrouble) { statusTrouble = false; $('#status').textContent = current ? '' : 'Ready. Open a room to begin.'; }
       const wasEnabled = enabled; enabled = !!status?.enabled;
-      typingSpeed = typeof status?.typing === 'string' ? status.typing : 'natural'; autoType = !!status?.autoType;
+      typingSpeed = typeof status?.typing === 'string' ? status.typing : 'natural'; autoType = !!status?.autoType; autoSubmit = !!status?.autoSubmit;
       const wanted = Number.isInteger(status?.count) ? Math.min(8, Math.max(1, status.count)) : 3;
       if (wanted !== slots) {
         slots = wanted;
@@ -484,10 +508,11 @@
     host.style.display = partyPath() || soloPath() ? '' : 'none';
     // Auto-type: when your answer box opens (your turn in Puffer Party, or a new question in a
     // solo game), type the top card. Re-armed when the box closes, the prompt changes or an
-    // answer is submitted. It never submits.
+    // answer is submitted. With auto-submit on it also sends it in Puffer Party, once per turn: a
+    // rejected answer leaves the turn with you, and it waits for the next turn instead of retrying.
     const input = enabled && current ? gameInput() : null;
-    if (!input) autoArmed = true;
-    else if (autoType && autoArmed && !typingJob && !busy && cards().length && !input.value.trim() && myTurn(input)) { autoArmed = false; fill(cards()[0]); }
+    if (!input || (partyPath() && !myTurn(input))) autoArmed = true;
+    else if (autoType && autoArmed && !typingJob && !busy && cards().length && !input.value.trim() && myTurn(input)) { autoArmed = false; fill(cards()[0], {submit: autoSubmit}); }
   }
   $('#next').onclick = () => failure && !lastReplace ? refill() : suggest({skipShown: !failure});
   $('#settings').onclick = () => send({type: 'settings'});
@@ -501,7 +526,8 @@
   // it, wait for the game's verdict: it ignores Enter when it isn't your turn, and the feed
   // reports both accepted and rejected answers.
   const rememberInput = () => {
-    autoArmed = true; typingJob = null;
+    if (!(autoSubmit && partyPath())) autoArmed = true;
+    typingJob = null;
     if (feedLive()) {
       const said = gameInput()?.value?.trim();
       if (said && said.length <= 120) pendingSubmit = {text: said, at: Date.now(), game, fromBank: cards().some(button => button.answerTexts.some(text => sameThing(text, said)))};

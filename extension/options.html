@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Krillify settings</title><link rel="stylesheet" href="options.css"></head><body><main>
 <header class="brand"><h1>KRILL<span>IFY</span></h1><div class="rule"></div><span id="version" class="tag"></span></header>
 <section class="panel welcome" id="welcome" hidden><div class="head"><h2>Welcome</h2><div class="rule"></div></div>
-<p class="body">Krillify is on. Open a Puffer Party room at <code>krillion.io/party</code>, or play the Daily Dive, Unlimited or a themed pack, and the panel appears beside the game. Click a suggestion (or press Alt+1, Alt+2…) and Krillify types it into the answer box. You press Enter.</p>
+<p class="body">Krillify is on. Open a Puffer Party room at <code>krillion.io/party</code>, or play the Daily Dive, Unlimited or a themed pack, and the panel appears beside the game. Click a suggestion (or press Alt+1, Alt+2…) and Krillify types it into the answer box. In Puffer Party it sends it on your turn. In solo games you press Enter.</p>
 <p class="hint">Over 1,100 categories work out of the box with no key. For the rest, pick an AI below: the in-browser one is free and needs no account.</p>
 </section>
 <p class="lede">Deep cuts for every Krillion prompt, right beside the puffer. Only answers that get submitted count as used, and each new game starts with a fresh used list.</p>
@@ -13,9 +13,10 @@
 <label class="field"><span class="label">Cards shown</span><select id="count"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="8">8</option></select></label>
 <label class="field"><span class="label">Typing</span><select id="typing"><option value="natural">Natural</option><option value="fast">Fast</option><option value="slow">Slow</option><option value="instant">Instant</option></select></label>
 </div>
-<p class="hint">Picking a card types the answer into the game box one letter at a time, like you would. Instant fills it in one go.</p>
+<p class="hint">Picking a card types the answer into the game box one letter at a time, like you would. Instant fills it in one go. In Puffer Party it then sends the answer on your turn. In solo games you check it and press Enter.</p>
 <label class="check"><input id="autoType" type="checkbox"><span>Auto-type the top card when it’s my turn</span></label>
-<p class="hint">In Puffer Party it waits for your turn, since other players can see what you type. Krillify never presses Enter: you check the answer and submit it.</p>
+<label class="check"><input id="autoSubmit" type="checkbox"><span>Auto-submit it too (Puffer Party)</span></label>
+<p class="hint">In Puffer Party auto-type waits for your turn, since other players can see what you type. Without auto-submit you press Enter yourself. Slow typing can run out the clock in short rounds.</p>
 <div class="actions"><button type="submit" class="primary">Save</button></div>
 <p id="status" class="status" role="status"></p>
 </form></section>

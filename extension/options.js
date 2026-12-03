@@ -10,7 +10,7 @@ const update = async fields => chrome.storage.local.set({settings: {...await sav
 async function load() {
   const settings = await saved();
   $('enabled').checked = settings.enabled !== false;
-  $('count').value = String(settings.count); $('typing').value = settings.typing; $('autoType').checked = !!settings.autoType;
+  $('count').value = String(settings.count); $('typing').value = settings.typing; $('autoType').checked = !!settings.autoType; $('autoSubmit').checked = !!settings.autoSubmit;
   $('provider').value = settings.provider;
   for (const id of ['apiKey', 'model', 'anthropicKey', 'anthropicModel', 'localUrl', 'localModel', 'localKey', 'browserModel']) $(id).value = settings[id] || '';
   showProvider();
@@ -25,7 +25,7 @@ $('version').textContent = 'v' + chrome.runtime.getManifest().version;
 $('settings').addEventListener('submit', async event => {
   event.preventDefault();
   try {
-    await update({enabled: $('enabled').checked, count: Number($('count').value), typing: $('typing').value, autoType: $('autoType').checked});
+    await update({enabled: $('enabled').checked, count: Number($('count').value), typing: $('typing').value, autoType: $('autoType').checked, autoSubmit: $('autoSubmit').checked});
     $('status').textContent = 'Saved. The game panel updates within a few seconds.';
   } catch { $('status').textContent = 'Could not save. Check extension storage.'; }
 });

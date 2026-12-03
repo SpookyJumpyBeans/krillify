@@ -11,8 +11,10 @@
 
 Krillify is an unofficial Chrome/Edge companion for [Krillion](https://krillion.io): Puffer Party, the Daily Dive, Unlimited and the themed packs. It reads the category on the page and puts rare answer suggestions beside the game, so you can stay focused on your turn.
 
-Click a suggestion (or press Alt+1, Alt+2…) and Krillify types it into the answer box. You submit it yourself. Krillify tracks your submitted answers for the current game and makes them available again in the next one.
+Click a suggestion (or press Alt+1, Alt+2…) and Krillify types it into the answer box. In Puffer Party it then sends it on your turn; in solo modes you submit it yourself. Krillify tracks your submitted answers for the current game and makes them available again in the next one.
 
+> **v1.7.1** sends your answer in Puffer Party: clicking a card types it and presses Send on your turn, with a short pause before and after typing. A new auto-submit setting lets auto-type play the top card once per turn. Rarity chips now use the game's colours: one in a krillion yellow, deep cut purple, rare red, schooler blue.
+>
 > **v1.7.0** works without a key on 1,126 categories: it adds the Daily Dive history (965 prompts and about 30,000 accepted answers with their tiers, from the public [krillion-dataset](https://github.com/StruggleYang/krillion-dataset)), with optional daily updates. Krillify now also runs in the Daily Dive, Unlimited and themed packs, learns from your verdicts there, and saves the answer sheet the game shows after you've played. Suggestions are typed into the box like you'd type them, with optional auto-typing of the top card on your turn and Alt+number shortcuts. You can show 3 to 8 cards. For categories no bank covers, pick a free in-browser model (Llama 3.2 1B on WebGPU), a local server (Ollama, LM Studio), OpenAI or Claude. A prompt worded the same apart from filler words borrows its answers until an AI answers.
 >
 > **v1.6.3** ships the latest shared bank: 319 prompts and 5,858 answers, 1,201 of them verified in games.
@@ -37,8 +39,9 @@ Click a suggestion (or press Alt+1, Alt+2…) and Krillify types it into the ans
 | --- | --- |
 | Automatic prompt detection | Reads game snapshots/patches; falls back to the visible category |
 | Suggestions | Shows 3 to 8 unused answers (your choice) picked at random from the rarest few, rarest first, each with its rarity tier |
-| Typed answers | Clicking a card or pressing Alt+1–8 types the answer into the game box a letter at a time (or instantly); you still press Enter |
+| Typed answers | Clicking a card or pressing Alt+1–8 types the answer into the game box a letter at a time (or instantly). In Puffer Party it then sends it on your turn; in solo modes you press Enter |
 | Auto-type | Optional: types the top card when your answer box opens, waiting for your turn in Puffer Party |
+| Auto-submit | Optional, Puffer Party only: auto-type also sends the answer, with no click |
 | Solo modes | Daily Dive, Unlimited and themed packs: reads the questions from the game's own data, and learns from each verdict |
 | Daily Dive history | 965 Daily Dive prompts with accepted answers and tiers, built in, with optional daily updates |
 | Game-scoped memory | Excludes submitted answers and known aliases during the current game |

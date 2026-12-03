@@ -11,7 +11,7 @@ const serial = action => { const result = queue.then(action); queue = result.cat
 // LM Studio) | 'browser' (a model that runs inside Chrome) | 'none'.
 const defaults = {enabled: true, model: 'gpt-4.1-mini', apiKey: '', provider: 'openai',
   anthropicKey: '', anthropicModel: 'claude-haiku-5-5', localUrl: 'http://localhost:11434/v1', localModel: '', localKey: '',
-  browserModel: 'onnx-community/Llama-3.2-1B-Instruct-ONNX', count: 3, typing: 'natural', autoType: false};
+  browserModel: 'onnx-community/Llama-3.2-1B-Instruct-ONNX', count: 3, typing: 'natural', autoType: false, autoSubmit: false};
 const settingsOf = saved => {
   const settings = {...defaults, ...saved};
   settings.count = Number.isInteger(settings.count) ? Math.min(8, Math.max(1, settings.count)) : 3;
@@ -327,7 +327,7 @@ async function handle(message, sender, controller) {
     const {settings: saved = {}} = await chrome.storage.local.get('settings');
     const settings = settingsOf(saved);
     return {enabled: settings.enabled !== false, version: chrome.runtime.getManifest().version,
-      count: settings.count, typing: settings.typing, autoType: !!settings.autoType};
+      count: settings.count, typing: settings.typing, autoType: !!settings.autoType, autoSubmit: !!settings.autoSubmit};
   }
   // Settings-page actions.
   if (['dives', 'aiProgress', 'aiLoad', 'aiUnload', 'aiDelete'].includes(message.type) && !internal) throw new Error('Unrecognized sender.');

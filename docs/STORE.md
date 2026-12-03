@@ -20,7 +20,7 @@ python tools/store-art/capture.py # dist/store-art/*.png
 **Description** (plain text; copy everything inside the block):
 
 ```text
-Krillify puts rare answer suggestions next to Krillion: Puffer Party, the Daily Dive, Unlimited and the themed packs. Read the category, click a suggestion (or press Alt+1, Alt+2…) and Krillify types it into the answer box. You press Enter.
+Krillify puts rare answer suggestions next to Krillion: Puffer Party, the Daily Dive, Unlimited and the themed packs. Read the category, click a suggestion (or press Alt+1, Alt+2…) and Krillify types it into the answer box. In Puffer Party it sends it on your turn. In solo games you press Enter.
 
 Works without a key
 • Over 1,100 categories work out of the box: a shared bank built from real Puffer Party games, plus every Daily Dive question with the answers players got accepted and the rarity tier the game gave them.
@@ -34,7 +34,7 @@ What it does
 • Tracks every answer played in your game, including the short or alternate names Krillion accepts, so the panel doesn't offer answers that have already been said. When a card is used, only that card is replaced.
 
 Things to know
-• Krillify never submits for you. It types the answer when you ask, and you decide whether to press Enter.
+• In Puffer Party, a click types and sends your answer on your turn. Auto-submit, off by default, can play the top card for you. In solo games Krillify only types; you press Enter.
 • Rarity is estimated and acceptance isn't guaranteed. The game's own answer list decides.
 • Your settings, cache and API keys stay in your browser. There are no analytics, ads or developer servers.
 

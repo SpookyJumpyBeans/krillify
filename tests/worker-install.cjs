@@ -18,7 +18,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
  assert.equal((await w.status()).enabled,true,'on by default before anything is saved');
  await w.onInstalled({reason:'install'});
  assert.deepEqual(data.settings,{enabled:true,model:'gpt-4.1-mini',apiKey:'',provider:'openai',anthropicKey:'',anthropicModel:'claude-haiku-5-5',
-  localUrl:'http://localhost:11434/v1',localModel:'',localKey:'',browserModel:'onnx-community/Llama-3.2-1B-Instruct-ONNX',count:3,typing:'natural',autoType:false});
+  localUrl:'http://localhost:11434/v1',localModel:'',localKey:'',browserModel:'onnx-community/Llama-3.2-1B-Instruct-ONNX',count:3,typing:'natural',autoType:false,autoSubmit:false});
  assert.deepEqual(w.opened,['chrome-extension://k/options.html#welcome']);
  // Update: settings untouched, no tab.
  data={settings:{enabled:false,model:'m',apiKey:'k'}};w=load(data);
