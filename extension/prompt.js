@@ -36,3 +36,13 @@ export function answerUserMessage(prompt, excluded, examples = {accepted: [], re
     excluded,
   });
 }
+
+// For the in-browser model (about 1 to 2 billion parameters): one plain instruction, the answers
+// the game already accepted as a guide, and a short list of names to skip.
+export const smallModelPrompt = `You list answers for a trivia category game. Only real, correct answers that fit the category exactly score; a wrong answer loses the turn. Reply with JSON only: {"answers":[{"answer":"name"}]}. Give up to 12 different answers, less common ones first. If unsure about one, leave it out. No explanations.`;
+
+export function smallModelMessage(prompt, excluded, examples = {accepted: []}) {
+  const known = (examples.accepted || []).slice(0, 8).map(item => item.answer);
+  const skip = [...new Set(excluded)].slice(-40);
+  return `Category: ${prompt}` + (known.length ? `\nAccepted examples: ${known.join(', ')}` : '') + (skip.length ? `\nDon't repeat: ${skip.join(', ')}` : '');
+}

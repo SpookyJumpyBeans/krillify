@@ -1,23 +1,80 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Krillify settings</title><link rel="stylesheet" href="options.css"></head><body><main>
 <header class="brand"><h1>KRILL<span>IFY</span></h1><div class="rule"></div><span id="version" class="tag"></span></header>
 <section class="panel welcome" id="welcome" hidden><div class="head"><h2>Welcome</h2><div class="rule"></div></div>
-<p class="body">Krillify is on. Open a room at <code>krillion.io/party</code> and the panel appears beside the game with three suggestions for each category. Click one to fill the answer box, then press Enter yourself.</p>
-<p class="hint">Hundreds of prompts work without a key. Add your own OpenAI API key below to get suggestions for every prompt.</p>
+<p class="body">Krillify is on. Open a Puffer Party room at <code>krillion.io/party</code>, or play the Daily Dive, Unlimited or a themed pack, and the panel appears beside the game. Click a suggestion (or press Alt+1, Alt+2…) and Krillify types it into the answer box. You press Enter.</p>
+<p class="hint">Over 1,100 categories work out of the box with no key. For the rest, pick an AI below: the in-browser one is free and needs no account.</p>
 </section>
-<p class="lede">Three deep cuts for every Puffer Party prompt, right beside the puffer. Only answers that get submitted count as used, and each new game starts with a fresh used list.</p>
+<p class="lede">Deep cuts for every Krillion prompt, right beside the puffer. Only answers that get submitted count as used, and each new game starts with a fresh used list.</p>
 
 <section class="panel"><div class="head"><h2>Suggestions</h2><div class="rule"></div></div>
 <form id="settings">
 <label class="check"><input id="enabled" type="checkbox"><span>Show suggestions in games</span></label>
-<label class="field"><span class="label">OpenAI API key</span><input id="apiKey" type="password" autocomplete="off" placeholder="paste your key"></label>
-<p class="hint">Optional. Without a key, prompts in the shared bank, the starter prompts and your imported banks still work. The key stays in this browser profile and goes only to api.openai.com. A new or exhausted prompt can make a paid request; ordinary page updates don’t. The API gets the prompt and the answers to avoid, never the room chat.</p>
-<label class="field"><span class="label">Model</span><input id="model" value="gpt-4.1-mini" required maxlength="100"></label>
+<div class="row">
+<label class="field"><span class="label">Cards shown</span><select id="count"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="8">8</option></select></label>
+<label class="field"><span class="label">Typing</span><select id="typing"><option value="natural">Natural</option><option value="fast">Fast</option><option value="slow">Slow</option><option value="instant">Instant</option></select></label>
+</div>
+<p class="hint">Picking a card types the answer into the game box one letter at a time, like you would. Instant fills it in one go.</p>
+<label class="check"><input id="autoType" type="checkbox"><span>Auto-type the top card when it’s my turn</span></label>
+<p class="hint">In Puffer Party it waits for your turn, since other players can see what you type. Krillify never presses Enter: you check the answer and submit it.</p>
 <div class="actions"><button type="submit" class="primary">Save</button></div>
 <p id="status" class="status" role="status"></p>
 </form></section>
 
+<section class="panel"><div class="head"><h2>AI for new categories</h2><div class="rule"></div></div>
+<p class="body">Used only when no bank has answers for a category, or a category runs out.</p>
+<form id="ai">
+<label class="field"><span class="label">AI</span><select id="provider">
+<option value="browser">In-browser model · free, no account</option>
+<option value="local">Local server (Ollama, LM Studio) · free</option>
+<option value="openai">OpenAI · your API key</option>
+<option value="anthropic">Claude · your API key</option>
+<option value="none">None · banks only</option>
+</select></label>
+
+<div class="provider" data-provider="browser">
+<label class="field"><span class="label">Model</span><select id="browserModel">
+<option value="onnx-community/Llama-3.2-1B-Instruct-ONNX">Llama 3.2 1B · about 1.1 GB · fewer wrong answers</option>
+<option value="onnx-community/Qwen3-0.6B-ONNX">Qwen3 0.6B · about 0.6 GB · smaller, guesses more</option>
+</select></label>
+<p class="hint">Runs on your graphics card inside Chrome (WebGPU). The model downloads once from Hugging Face and stays in this browser; prompts never leave your computer. Small models guess more often than the paid ones, so answers they suggest rank below every answer seen in a real game.</p>
+<div class="actions"><button type="button" id="aiLoad">Download and load</button><button type="button" id="aiDelete">Delete model</button></div>
+<progress id="aiProgress" max="1" value="0" hidden></progress>
+<p id="aiState" class="status" role="status"></p>
+</div>
+
+<div class="provider" data-provider="local">
+<label class="field"><span class="label">Server address</span><input id="localUrl" placeholder="http://localhost:11434/v1" autocomplete="off"></label>
+<label class="field"><span class="label">Model</span><input id="localModel" placeholder="qwen3:8b" autocomplete="off" maxlength="200"></label>
+<label class="field"><span class="label">API key (optional)</span><input id="localKey" type="password" autocomplete="off" placeholder="only if your server needs one"></label>
+<p class="hint">Any OpenAI-compatible server. Ollama: <code>http://localhost:11434/v1</code>. LM Studio: <code>http://localhost:1234/v1</code> with its server started. Chrome asks to let Krillify reach that address.</p>
+</div>
+
+<div class="provider" data-provider="openai">
+<label class="field"><span class="label">OpenAI API key</span><input id="apiKey" type="password" autocomplete="off" placeholder="paste your key"></label>
+<label class="field"><span class="label">Model</span><input id="model" value="gpt-4.1-mini" maxlength="100"></label>
+<p class="hint">The key stays in this browser profile and goes only to api.openai.com. Requests use your account and may cost money.</p>
+</div>
+
+<div class="provider" data-provider="anthropic">
+<label class="field"><span class="label">Claude API key</span><input id="anthropicKey" type="password" autocomplete="off" placeholder="paste your key"></label>
+<label class="field"><span class="label">Model</span><input id="anthropicModel" value="claude-haiku-5-5" maxlength="100"></label>
+<p class="hint">The key stays in this browser profile and goes only to api.anthropic.com. Requests use your account and may cost money. Chrome asks to let Krillify reach that address.</p>
+</div>
+<p class="hint">Any AI gets the category, answers to avoid, and answers the game accepted or rejected for it. Never chat or player names.</p>
+<div class="actions"><button type="submit" class="primary">Save</button></div>
+<p id="aiStatus" class="status" role="status"></p>
+</form></section>
+
+<section class="panel"><div class="head"><h2>Daily Dive history</h2><div class="rule"></div></div>
+<p id="divesInfo" class="body"></p>
+<label class="check"><input id="divesAuto" type="checkbox"><span>Download new dives each day</span></label>
+<div class="actions"><button type="button" id="divesNow">Update now</button></div>
+<p id="divesStatus" class="status" role="status"></p>
+<p class="hint">Answers players got accepted in every Daily Dive, with the rarity the game gave them, from the public <code>krillion-dataset</code> by KrillionHQ / StruggleYang (CC BY 4.0). Many Puffer Party categories are Daily Dive questions. Updates come from raw.githubusercontent.com and send nothing about you.</p>
+</section>
+
 <section class="panel"><div class="head"><h2>Used answers</h2><div class="rule"></div></div>
-<p id="count" class="body"></p>
+<p id="count-info" class="body"></p>
 <div class="actions"><button id="reset">Clear used answers…</button></div>
 <p class="hint">Submitted answers are skipped for the rest of their game, along with known aliases. Krillify spots the next game from the lobby, countdown, game-over screen and category counter. Refreshing the tab keeps the current game’s list. Viewing or filling a suggestion doesn’t use it.</p>
 </section>
@@ -26,6 +83,7 @@
 <p class="body">Import answers for prompts you know in advance. Banked answers appear instantly with no network call.</p>
 <label class="file"><input id="bank" type="file" accept="application/json,.json"><span>Import JSON bank</span></label>
 <p class="hint">Format: <code>{"Name an egg dish": ["Oeufs en meurette", "Gyeran-jjim"]}</code>, each list rarest first. Importing merges into your cache and doesn’t clear the used list.</p>
+<p id="bankStatus" class="status" role="status"></p>
 </section>
 
 <section class="panel" id="maintainerPanel"><div class="head"><h2>Maintainer</h2><div class="rule"></div></div>
@@ -40,5 +98,5 @@
 <p id="mStatus" class="status" role="status"></p>
 </form></section>
 
-<p class="fine">Rarity is estimated, and Krillion may reject a real answer that isn’t on its list. You always submit answers yourself.</p>
+<p class="fine">Rarity is estimated, and Krillion may reject a real answer that isn’t on its list. You always submit answers yourself. Krillify is unofficial and not affiliated with Krillion.</p>
 </main><script type="module" src="options.js"></script></body></html>

@@ -1,13 +1,22 @@
 import {normalize, cleanCandidates, takeThree, starterBanks} from './core.js';
-import {indexBank, combinePool, mergeBank, serializeBank, cleanTier} from './bank.js';
-import {answerSystemPrompt, answerUserMessage, gameExamples} from './prompt.js';
+import {indexBank, indexDives, divesToBank, similarPrompt, combinePool, mergeBank, serializeBank, cleanTier} from './bank.js';
+import {answerSystemPrompt, answerUserMessage, gameExamples, smallModelPrompt, smallModelMessage} from './prompt.js';
 
 // Secrets and history are available to extension pages and the worker, not page scripts/content scripts.
 const ready = chrome.storage.local.setAccessLevel({accessLevel: 'TRUSTED_CONTEXTS'});
 let queue = Promise.resolve();
 const serial = action => { const result = queue.then(action); queue = result.catch(() => {}); return result; };
-// Suggestions are on unless the user turns them off; the bundled bank needs no key.
-const defaults = {enabled: true, model: 'gpt-4.1-mini', apiKey: ''};
+// Suggestions are on unless the user turns them off; the bundled banks need no key.
+// provider: 'openai' | 'anthropic' | 'local' (an OpenAI-compatible server such as Ollama or
+// LM Studio) | 'browser' (a model that runs inside Chrome) | 'none'.
+const defaults = {enabled: true, model: 'gpt-4.1-mini', apiKey: '', provider: 'openai',
+  anthropicKey: '', anthropicModel: 'claude-haiku-5-5', localUrl: 'http://localhost:11434/v1', localModel: '', localKey: '',
+  browserModel: 'onnx-community/Llama-3.2-1B-Instruct-ONNX', count: 3, typing: 'natural', autoType: false};
+const settingsOf = saved => {
+  const settings = {...defaults, ...saved};
+  settings.count = Number.isInteger(settings.count) ? Math.min(8, Math.max(1, settings.count)) : 3;
+  return settings;
+};
 
 // On a fresh install, save the defaults and open Settings with a short welcome, so new users
 // know Krillify is on and where it appears. Updates leave settings alone.
@@ -25,10 +34,43 @@ let bundledIndex;
 const bundled = () => bundledIndex ??= fetch(chrome.runtime.getURL('banks.json'))
   .then(response => response.json()).then(indexBank).catch(() => new Map());
 
+// Daily Dive history ships too (dives.json). With the user's permission it's refreshed from the
+// public dataset once a day, since a new dive is added every day.
+const diveSource = 'https://raw.githubusercontent.com/StruggleYang/krillion-dataset/main/data/krillion_dives.json';
+const diveAccess = {origins: ['https://raw.githubusercontent.com/*']};
+let diveIndex, diveRefresh;
+const dives = () => diveIndex ??= (async () => {
+  const {dives: saved} = await chrome.storage.local.get('dives');
+  if (saved?.bank && typeof saved.bank === 'object') return indexDives(saved.bank);
+  return fetch(chrome.runtime.getURL('dives.json')).then(response => response.json()).then(indexDives);
+})().catch(() => new Map());
+async function refreshDives(force) {
+  const {dives: saved} = await chrome.storage.local.get('dives');
+  if (!force && Date.now() - (saved?.at || 0) < 20 * 3600000) return {skipped: true, ...diveSummary(saved)};
+  if (!await chrome.permissions.contains(diveAccess)) throw new Error('Allow Daily Dive updates in Settings first.');
+  const response = await fetch(diveSource, {cache: 'no-store'});
+  if (!response.ok) throw new Error(`Couldn’t download Daily Dive answers (${response.status}).`);
+  const text = await response.text();
+  if (text.length > 30_000_000) throw new Error('The Daily Dive dataset is unexpectedly large.');
+  const data = JSON.parse(text);
+  const bank = divesToBank(data);
+  const newest = data.map(d => d?.date).filter(x => typeof x === 'string').sort().at(-1) || '';
+  const record = {bank, at: Date.now(), newest};
+  await chrome.storage.local.set({dives: record});
+  diveIndex = Promise.resolve(indexDives(bank));
+  return diveSummary(record);
+}
+function diveSummary(record) {
+  const bank = record?.bank || {};
+  return {prompts: Object.keys(bank).length, newest: record?.newest || '', at: record?.at || 0};
+}
+// Called on every suggestion request; does nothing unless the user turned updates on.
+const maybeRefreshDives = () => { diveRefresh ??= refreshDives(false).catch(() => {}).finally(() => { diveRefresh = null; }); };
+
 // Answers other players got accepted, with the rarity tier the game gave them.
 async function recordSeen(message) {
   const prompt = typeof message.prompt === 'string' ? message.prompt.trim().slice(0, 500) : '';
-  const values = Array.isArray(message.answers) ? message.answers.slice(0, 200) : [];
+  const values = Array.isArray(message.answers) ? message.answers.slice(0, 250) : [];
   if (!normalize(prompt) || !values.length) return {};
   const {verified = {}} = await chrome.storage.local.get('verified');
   const key = 'q:' + normalize(prompt);
@@ -50,7 +92,7 @@ async function recordSeen(message) {
     }
     record.answers[id] = {answer: previous?.answer || answer, tier, n: (previous?.n || 0) + 1, ...(aliases.length ? {aliases} : {})};
   }
-  record.answers = Object.fromEntries(Object.entries(record.answers).slice(-200));
+  record.answers = Object.fromEntries(Object.entries(record.answers).slice(-250));
   record.updated = Date.now(); verified[key] = record;
   await chrome.storage.local.set({verified: Object.fromEntries(Object.entries(verified).sort((a, b) => b[1].updated - a[1].updated).slice(0, 500))});
   return {};
@@ -127,48 +169,144 @@ async function runSync(force) {
   throw new Error('The bank changed on GitHub during the sync. Try again.');
 }
 
+// Which AI, if any, can answer prompts the banks don't cover.
+function aiReady(settings) {
+  switch (settings.provider) {
+    case 'openai': return !!settings.apiKey;
+    case 'anthropic': return !!settings.anthropicKey;
+    case 'local': return !!settings.localUrl && !!settings.localModel;
+    // Only once the model has been downloaded from Settings; a first download takes minutes.
+    case 'browser': return !!settings.browserModel && settings.browserReady === settings.browserModel;
+    default: return false;
+  }
+}
+const aiName = settings => ({openai: 'OpenAI', anthropic: 'Claude', local: 'Local AI', browser: 'In-browser AI'})[settings.provider] || 'AI';
+// Small local models wrap JSON in prose or code fences, so take the outermost object.
+function parseAnswers(raw) {
+  const text = String(raw ?? '').replace(/<think>[\s\S]*?<\/think>/g, '');
+  const start = text.indexOf('{'), end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('AI response was incomplete. Retry.');
+  let parsed;
+  try { parsed = JSON.parse(text.slice(start, end + 1)); }
+  catch {
+    // Small models often break the JSON (a stray quote, a duplicated key, a cut-off list).
+    // The answers themselves are still readable, so take them one by one.
+    const found = [...text.matchAll(/"answer"\s*:\s*"([^"]{1,120})"/g)].map(match => match[1]);
+    if (!found.length) throw new Error('AI response was incomplete. Retry.');
+    parsed = {answers: found};
+  }
+  return cleanCandidates(parsed.answers);
+}
+function localBase(url) {
+  const base = new URL(String(url || '').trim());
+  if (!['http:', 'https:'].includes(base.protocol)) throw new Error('The local AI address must start with http:// or https://.');
+  return base.href.replace(/\/+$/, '');
+}
+
+// The in-browser model runs in an offscreen document: the worker has no WebGPU device that
+// survives its own shutdowns, and an offscreen page keeps the loaded model between requests.
+let offscreenCreating;
+async function ensureOffscreen() {
+  if (await chrome.offscreen.hasDocument?.()) return;
+  offscreenCreating ??= chrome.offscreen.createDocument({url: 'offscreen.html', reasons: ['WORKERS'],
+    justification: 'Runs the optional on-device AI model that suggests answers.'}).finally(() => { offscreenCreating = null; });
+  await offscreenCreating;
+}
+async function askOffscreen(message) {
+  await ensureOffscreen();
+  const reply = await chrome.runtime.sendMessage({target: 'krillify-ai', ...message});
+  if (!reply) throw new Error('The in-browser AI didn’t respond. Open Settings and load the model again.');
+  if (reply.error) throw new Error(reply.error);
+  return reply;
+}
+
 async function generate(prompt, settings, excluded, controller, examples) {
-  if (!settings.apiKey) throw new Error('Open Settings and add an OpenAI API key, or import an answer bank.');
+  if (!aiReady(settings)) throw new Error('Open Settings and choose an AI, or import an answer bank.');
+  const cloud = ['openai', 'anthropic'].includes(settings.provider);
+  const limit = cloud ? 14000 : 45000;
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 14000);
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, limit);
   let onAbort;
   const aborted = new Promise((_, reject) => {
     onAbort = () => reject(Object.assign(new Error('Cancelled'), {name: 'AbortError'}));
     controller.signal.addEventListener('abort', onAbort, {once: true});
     if (controller.signal.aborted) onAbort();
   });
-  try {
-    const response = await Promise.race([fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST', signal: controller.signal,
-      headers: {'Authorization': `Bearer ${settings.apiKey}`, 'Content-Type': 'application/json'},
-      body: JSON.stringify({model: settings.model, store: false, max_completion_tokens: 1800,
-        response_format: {type: 'json_object'},
-        messages: [{role: 'system', content: answerSystemPrompt},
-          {role: 'user', content: answerUserMessage(prompt, excluded, examples)}]})
-    }), aborted]);
-    if (!response.ok) {
-      const detail = await Promise.race([Promise.resolve().then(() => response.json?.()).catch(() => ({})), aborted]);
-      const code = detail?.error?.code || detail?.error?.type;
-      if (response.status === 401) throw new Error('API key rejected. Check your key in Settings.');
-      if (response.status === 429) {
-        if (/quota|credit|spend|usage_limit/.test(code || '')) throw new Error('API credits or spending limit reached. Check API billing, then Retry.');
-        throw new Error('API rate limit reached. Wait a minute, then Retry.');
-      }
-      if (response.status === 404) throw new Error('Model unavailable. Check the model name in Settings.');
-      const failure = new Error(`AI service returned ${response.status}. Check the model in Settings or Retry.`);
-      failure.retryable = response.status >= 500; throw failure;
+  const user = answerUserMessage(prompt, excluded, examples);
+  const race = promise => Promise.race([promise, aborted]);
+  const failed = async (response, keyHint) => {
+    const detail = await race(Promise.resolve().then(() => response.json?.()).catch(() => ({})));
+    const code = JSON.stringify(detail?.error || detail || '');
+    if (response.status === 401 || (response.status === 403 && settings.provider === 'anthropic')) throw new Error(`${keyHint} Check it in Settings.`);
+    if (response.status === 429) {
+      if (/quota|credit|spend|usage_limit|billing/.test(code)) throw new Error('API credits or spending limit reached. Check API billing, then Retry.');
+      throw new Error('API rate limit reached. Wait a minute, then Retry.');
     }
-    const data = await Promise.race([response.json(), aborted]);
-    const raw = data.choices?.[0]?.message?.content;
-    if (typeof raw !== 'string') throw new Error('AI returned no answers. Retry.');
-    let parsed;
-    try { parsed = JSON.parse(raw); } catch { throw new Error('AI response was incomplete. Retry.'); }
-    return cleanCandidates(parsed.answers);
+    if (response.status === 404) throw new Error('Model unavailable. Check the model name in Settings.');
+    if (response.status === 403) throw new Error(`${aiName(settings)} refused the request (403). For Ollama, allow browser extensions with OLLAMA_ORIGINS.`);
+    const failure = new Error(`${aiName(settings)} returned ${response.status}. Check the model in Settings or Retry.`);
+    failure.retryable = response.status >= 500; throw failure;
+  };
+  try {
+    if (settings.provider === 'openai') {
+      const response = await race(fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST', signal: controller.signal,
+        headers: {'Authorization': `Bearer ${settings.apiKey}`, 'Content-Type': 'application/json'},
+        body: JSON.stringify({model: settings.model, store: false, max_completion_tokens: 1800,
+          response_format: {type: 'json_object'},
+          messages: [{role: 'system', content: answerSystemPrompt}, {role: 'user', content: user}]})
+      }));
+      if (!response.ok) await failed(response, 'API key rejected.');
+      const data = await race(response.json());
+      const raw = data.choices?.[0]?.message?.content;
+      if (typeof raw !== 'string') throw new Error('AI returned no answers. Retry.');
+      return parseAnswers(raw);
+    }
+    if (settings.provider === 'anthropic') {
+      if (!await chrome.permissions.contains({origins: ['https://api.anthropic.com/*']})) throw new Error('Claude access isn’t granted. Save the AI settings again.');
+      const response = await race(fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', signal: controller.signal,
+        headers: {'x-api-key': settings.anthropicKey, 'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true', 'Content-Type': 'application/json'},
+        body: JSON.stringify({model: settings.anthropicModel || defaults.anthropicModel, max_tokens: 1800,
+          system: answerSystemPrompt, messages: [{role: 'user', content: user}]})
+      }));
+      if (!response.ok) await failed(response, 'Claude API key rejected.');
+      const data = await race(response.json());
+      const raw = Array.isArray(data.content) ? data.content.filter(block => block?.type === 'text').map(block => block.text).join('') : '';
+      return parseAnswers(raw);
+    }
+    if (settings.provider === 'local') {
+      const base = localBase(settings.localUrl);
+      if (!await chrome.permissions.contains({origins: [new URL(base).origin + '/*']})) throw new Error('Access to the local AI address isn’t granted. Save the AI settings again.');
+      let response;
+      try {
+        response = await race(fetch(base + '/chat/completions', {
+          method: 'POST', signal: controller.signal,
+          headers: {'Content-Type': 'application/json', ...(settings.localKey ? {'Authorization': `Bearer ${settings.localKey}`} : {})},
+          body: JSON.stringify({model: settings.localModel, stream: false, temperature: 0.3, max_tokens: 1800,
+            messages: [{role: 'system', content: answerSystemPrompt}, {role: 'user', content: user + '\n/no_think'}]})
+        }));
+      } catch (error) {
+        if (error.name === 'AbortError') throw error;
+        throw new Error(`Couldn’t reach ${base}. Is Ollama or LM Studio running?`);
+      }
+      if (!response.ok) await failed(response, 'The local AI rejected the key.');
+      const data = await race(response.json());
+      return parseAnswers(data.choices?.[0]?.message?.content);
+    }
+    // A small model follows a short prompt better than the full one: with the full prompt it
+    // copies the schema text into its answer and returns a single item.
+    const reply = await race(askOffscreen({type: 'generate', model: settings.browserModel, system: smallModelPrompt,
+      user: smallModelMessage(prompt, excluded, examples) + (/qwen3/i.test(settings.browserModel) ? '\n/no_think' : ''), maxTokens: 260}));
+    return parseAnswers(reply.text);
   } catch (error) {
-    if (error.name === 'AbortError') throw new Error(timedOut ? 'AI took more than 14 seconds. Retry; cached prompts are faster.' : 'Request cancelled because the prompt changed.');
+    if (error.name === 'AbortError') throw new Error(timedOut ? `${aiName(settings)} took more than ${limit / 1000} seconds. Retry; banked prompts are instant.` : 'Request cancelled because the prompt changed.');
     throw error;
   } finally { clearTimeout(timer); controller.signal.removeEventListener('abort', onAbort); }
 }
+
+const sourceLabel = {dives: 'Daily Dive history', shared: 'Shared bank', starter: 'Starter bank · acceptance unverified'};
 
 async function handle(message, sender, controller) {
   await ready;
@@ -186,11 +324,39 @@ async function handle(message, sender, controller) {
     });
   }
   if (message.type === 'status') {
-    const {settings = {}} = await chrome.storage.local.get('settings');
-    return {enabled:settings.enabled !== false,version:chrome.runtime.getManifest().version};
+    const {settings: saved = {}} = await chrome.storage.local.get('settings');
+    const settings = settingsOf(saved);
+    return {enabled: settings.enabled !== false, version: chrome.runtime.getManifest().version,
+      count: settings.count, typing: settings.typing, autoType: !!settings.autoType};
+  }
+  // Settings-page actions.
+  if (['dives', 'aiProgress', 'aiLoad', 'aiUnload', 'aiDelete'].includes(message.type) && !internal) throw new Error('Unrecognized sender.');
+  if (message.type === 'dives') return message.refresh ? serial(() => refreshDives(true)) : diveSummary((await chrome.storage.local.get('dives')).dives);
+  if (message.type === 'aiProgress') {
+    const state = message.state && typeof message.state === 'object' ? message.state : {};
+    await serial(async () => {
+      await chrome.storage.local.set({aiState: {...state, at: Date.now()}});
+      if (state.status === 'ready' && typeof state.model === 'string') {
+        const {settings: saved = {}} = await chrome.storage.local.get('settings');
+        await chrome.storage.local.set({settings: {...saved, browserReady: state.model}});
+      }
+    });
+    return {};
+  }
+  if (message.type === 'aiLoad') return askOffscreen({type: 'load', model: typeof message.model === 'string' ? message.model : defaults.browserModel});
+  if (message.type === 'aiUnload' || message.type === 'aiDelete') {
+    if (!await chrome.offscreen.hasDocument?.() && message.type === 'aiUnload') return {};
+    const reply = await askOffscreen({type: message.type === 'aiDelete' ? 'delete' : 'unload'});
+    await chrome.offscreen.closeDocument?.().catch(() => {});
+    await chrome.storage.local.set({aiState: {status: message.type === 'aiDelete' ? 'deleted' : 'unloaded', at: Date.now()}});
+    if (message.type === 'aiDelete') {
+      const {settings: saved = {}} = await chrome.storage.local.get('settings');
+      await chrome.storage.local.set({settings: {...saved, browserReady: ''}});
+    }
+    return reply;
   }
   const data = await chrome.storage.local.get(['settings', 'games', 'pools', 'verified']);
-  const settings = {...defaults, ...data.settings};
+  const settings = settingsOf(data.settings);
   const games = data.games && typeof data.games === 'object' ? data.games : {};
   const scope = typeof message.game === 'string' && /^[a-z0-9:._/-]{1,200}$/i.test(message.game) ? message.game : '';
   const history = Array.isArray(games[scope]?.used) ? games[scope].used : [];
@@ -211,23 +377,37 @@ async function handle(message, sender, controller) {
   if (!settings.enabled) throw new Error('Paused. Enable Krillify in Settings.');
   const prompt = typeof message.prompt === 'string' ? message.prompt.trim().slice(0, 500) : '';
   if (!prompt) throw new Error('No prompt detected.');
+  maybeRefreshDives();
   const key = 'q:' + normalize(prompt);
+  const ai = aiReady(settings);
   const excluded = Array.isArray(message.excluded) ? message.excluded.filter(x => typeof x === 'string').slice(0, 2500) : [];
-  const shared = (await bundled()).get(normalize(prompt))?.answers || [];
+  const [sharedIndex, diveBank] = await Promise.all([bundled(), dives()]);
+  const shared = sharedIndex.get(normalize(prompt))?.answers || [];
+  const daily = diveBank.get(normalize(prompt))?.answers || [];
+  const starter = starterBanks[normalize(prompt)];
   const seen = data.verified?.[key];
-  let pool = combinePool([pools[key]?.answers, shared, starterBanks[normalize(prompt)]], seen);
+  // Later sources' tiers win, so Puffer Party results (shared bank, then this player's own
+  // games) override Daily Dive tiers for the same answer.
+  let pool = combinePool([pools[key]?.answers, daily, shared, starter], seen);
+  let similar = null;
+  // Nothing for this exact prompt: try one worded the same apart from filler words.
+  if (!pool.length) {
+    similar = similarPrompt(prompt, [sharedIndex, diveBank]);
+    if (similar) pool = combinePool([similar.answers], data.verified?.['q:' + normalize(similar.prompt)]);
+  }
   // The overlay asks only for the slots it has free, so a used answer is replaced in place.
-  const want = Number.isInteger(message.want) ? Math.min(3, Math.max(1, message.want)) : 3;
+  const want = Number.isInteger(message.want) ? Math.min(settings.count, Math.max(1, message.want)) : settings.count;
   let picks = takeThree(pool, history, excluded, want);
-  let source = pools[key]?.source || (shared.length ? 'Shared bank' : starterBanks[normalize(prompt)] ? 'Starter bank · acceptance unverified' : 'cache');
+  let source = similar ? `Similar prompt: “${similar.prompt}”` : pools[key]?.source || (shared.length ? sourceLabel.shared : daily.length ? sourceLabel.dives : starter ? sourceLabel.starter : 'cache');
+  if (!similar && shared.length && daily.length) source = 'Shared bank + Daily Dive';
   let fresh = [];
   // A new prompt shows a partial cached batch at once; a top-up request may wait for the AI
   // because the answers already on screen stay visible meanwhile.
-  if (settings.apiKey && (!picks.length || (message.topUp && picks.length < want))) {
+  if (ai && (!picks.length || (message.topUp && picks.length < want))) {
     const retryStarted = Date.now();
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
-        try { fresh = await generate(prompt, settings, [...history, ...pool.flatMap(x => [x.answer, ...x.aliases]), ...excluded].slice(-2500), controller, gameExamples(pool)); break; }
+        try { fresh = await generate(prompt, settings, [...history, ...pool.flatMap(x => [x.answer, ...x.aliases]), ...excluded].slice(-2500), controller, gameExamples(similar ? [] : pool)); break; }
         catch (error) {
           if (!error.retryable || attempt || controller.signal.aborted || Date.now()-retryStarted > 1500) throw error;
           await new Promise(resolve => setTimeout(resolve, 750));
@@ -235,13 +415,15 @@ async function handle(message, sender, controller) {
       }
     } catch (error) { if (!picks.length || controller.signal.aborted) throw error; }
     if (fresh.length) {
+      // A similar prompt's answers only stand in until the AI answers the real one.
+      if (similar) { pool = []; similar = null; }
       // Retain the rarest cached entries for reuse in later games, but leave room for new answers.
       pool = combinePool([pool.slice(0, Math.max(0, 60 - fresh.length)), fresh], seen);
       picks = takeThree(pool, history, excluded, want);
-      source = 'AI estimate';
+      source = settings.provider === 'browser' || settings.provider === 'local' ? 'Local AI estimate' : 'AI estimate';
     }
   }
-  if (!picks.length) throw new Error(settings.apiKey ? 'No unused answers available for this prompt. Try another prompt or reset history in Settings.' : 'No banked answers for this category yet. Add an OpenAI API key in Settings to get suggestions for every category.');
+  if (!picks.length) throw new Error(ai ? 'No unused answers available for this prompt. Try another prompt or reset history in Settings.' : 'No banked answers for this category yet. Choose an AI in Settings (a free in-browser one works without a key) to cover every category.');
   return serial(async () => {
     if (controller?.signal.aborted) throw new Error('Request cancelled because the prompt changed.');
     // Network calls run outside the storage lock. Merge against the latest state so other
@@ -252,14 +434,19 @@ async function handle(message, sender, controller) {
     if (fresh.length) pool = combinePool([combinePool([latestPools[key]?.answers, pool], seen).slice(0, Math.max(0, 60 - fresh.length)), fresh], seen);
     picks = takeThree(pool, latestHistory, excluded, want);
     if (!picks.length) throw new Error('No unused answers left in this batch. Click Retry.');
-    latestPools[key] = {prompt, answers: pool, source, updated: Date.now()};
-    const entries = Object.entries(latestPools).sort((a,b) => b[1].updated - a[1].updated).slice(0, 300);
-    await chrome.storage.local.set({pools: Object.fromEntries(entries)});
-    return {answers: picks, source, count: latestHistory.length, more: picks.length < want && !message.topUp && !!settings.apiKey};
+    // A similar prompt's answers aren't cached under this prompt: they may not fit it.
+    if (!similar) {
+      latestPools[key] = {prompt, answers: pool, source, updated: Date.now()};
+      const entries = Object.entries(latestPools).sort((a,b) => b[1].updated - a[1].updated).slice(0, 300);
+      await chrome.storage.local.set({pools: Object.fromEntries(entries)});
+    }
+    return {answers: picks, source, count: latestHistory.length, more: picks.length < want && !message.topUp && ai};
   });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  // Messages for the in-browser model page are answered there, not here.
+  if (message?.target === 'krillify-ai') return false;
   let controller;
   // Cancel synchronously, before the next request can replace this tab's controller.
   if (message?.type === 'cancel' && sender.tab && /^https:\/\/(www\.)?krillion\.io\//.test(sender.url || '')) active.get(sender.tab.id)?.abort();

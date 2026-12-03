@@ -9,10 +9,12 @@
 
 # Krillify
 
-Krillify is an unofficial Chrome/Edge companion for [Krillion's Puffer Party](https://krillion.io/party). It reads the category on the page and brings answer suggestions into the game, so you can stay focused on your turn.
+Krillify is an unofficial Chrome/Edge companion for [Krillion](https://krillion.io): Puffer Party, the Daily Dive, Unlimited and the themed packs. It reads the category on the page and puts rare answer suggestions beside the game, so you can stay focused on your turn.
 
-Click a suggestion to fill the answer box, then submit it yourself. Krillify tracks your submitted answers for the current game and makes them available again in the next one.
+Click a suggestion (or press Alt+1, Alt+2…) and Krillify types it into the answer box. You submit it yourself. Krillify tracks your submitted answers for the current game and makes them available again in the next one.
 
+> **v1.7.0** works without a key on 1,126 categories: it adds the Daily Dive history (965 prompts and about 30,000 accepted answers with their tiers, from the public [krillion-dataset](https://github.com/StruggleYang/krillion-dataset)), with optional daily updates. Krillify now also runs in the Daily Dive, Unlimited and themed packs, learns from your verdicts there, and saves the answer sheet the game shows after you've played. Suggestions are typed into the box like you'd type them, with optional auto-typing of the top card on your turn and Alt+number shortcuts. You can show 3 to 8 cards. For categories no bank covers, pick a free in-browser model (Llama 3.2 1B on WebGPU), a local server (Ollama, LM Studio), OpenAI or Claude. A prompt worded the same apart from filler words borrows its answers until an AI answers.
+>
 > **v1.6.3** ships the latest shared bank: 319 prompts and 5,858 answers, 1,201 of them verified in games.
 >
 > **v1.6.2** fixes a misleading "timed out" message: a slow settings check no longer replaces what the panel is showing, suggestions retry once before reporting a timeout, and the lobby says it's ready.
@@ -34,12 +36,16 @@ Click a suggestion to fill the answer box, then submit it yourself. Krillify tra
 | Feature | Behavior |
 | --- | --- |
 | Automatic prompt detection | Reads game snapshots/patches; falls back to the visible category |
-| Three suggestions | Shows three unused answers picked at random from the six rarest, rarest first |
-| Click to fill | Inserts an answer into the game box; you still press Enter |
+| Suggestions | Shows 3 to 8 unused answers (your choice) picked at random from the rarest few, rarest first, each with its rarity tier |
+| Typed answers | Clicking a card or pressing Alt+1–8 types the answer into the game box a letter at a time (or instantly); you still press Enter |
+| Auto-type | Optional: types the top card when your answer box opens, waiting for your turn in Puffer Party |
+| Solo modes | Daily Dive, Unlimited and themed packs: reads the questions from the game's own data, and learns from each verdict |
+| Daily Dive history | 965 Daily Dive prompts with accepted answers and tiers, built in, with optional daily updates |
 | Game-scoped memory | Excludes submitted answers and known aliases during the current game |
 | Opponent tracking | Reads accepted game events and bubbles, removes used suggestions, and fills the gaps |
 | Local cache | Keeps answer lists across games and browser restarts |
 | Shared bank | Prompts in `extension/banks.json` work for everyone, no key needed |
+| AI choice | Free in-browser model, a local server (Ollama, LM Studio), OpenAI or Claude, for categories no bank covers |
 | Verified rarity | Answers other players get accepted are saved with their tier and ranked by it |
 | Starter banks | Five exact prompts work without a key; acceptance unverified |
 | Answer bank imports | Supports your own JSON lists without an API key |
@@ -49,7 +55,13 @@ Click a suggestion to fill the answer box, then submit it yourself. Krillify tra
 
 **[Add Krillify from the Chrome Web Store](https://chromewebstore.google.com/detail/kbebohcmldfemnechehdamgcodiacikc)**. It works in Chrome, and in Microsoft Edge from the same page once you allow extensions from other stores.
 
-Settings opens after you install, with suggestions already on. Open a room at [krillion.io/party](https://krillion.io/party) and the panel appears beside the game. The 319 categories in the shared bank need no API key. To get suggestions for every category, add your own [OpenAI API key](https://platform.openai.com/api-keys) in Settings; AI requests use your own account and may incur charges. There are no shared keys or credits bundled in the extension.
+Settings opens after you install, with suggestions already on. Open a room at [krillion.io/party](https://krillion.io/party), or play the Daily Dive, and the panel appears beside the game. The 1,126 categories in the shared bank and the Daily Dive history need no API key.
+
+For every other category, pick an AI under **AI for new categories** in Settings:
+
+- **In-browser model** (free, no account): Llama 3.2 1B (or the smaller Qwen3 0.6B) runs on your graphics card through WebGPU. Click **Download and load** once; the model (about 1.1 GB, or 0.6 GB) downloads from Hugging Face and stays in the browser. Prompts never leave your computer. Small models guess more, so their answers rank below anything seen in a real game.
+- **Local server** (free): any OpenAI-compatible server, such as [Ollama](https://ollama.com) (`http://localhost:11434/v1`) or LM Studio (`http://localhost:1234/v1`). Chrome asks once to let Krillify reach that address.
+- **OpenAI** or **Claude** with your own API key. Requests use your account and may cost money. There are no shared keys or credits bundled in the extension.
 
 ### Run from source
 
@@ -68,7 +80,7 @@ No build step, package install, or server is needed.
 
 A source build has the maintainer section in Settings; the store build doesn't. Don't run both at once, or Krillion shows two panels.
 
-Without a key, the shared bank, five starter prompts, and your imported banks work locally. Starter prompts: "Name an insect", "Name an egg dish", "Name a country in East Africa", "Name something that uses steam", and "Name a building material". These original lists contain 57 candidates, ordered by estimated obscurity; they are not verified against the game's answer database.
+Without an AI, the shared bank, the Daily Dive history, five starter prompts, and your imported banks work locally. Starter prompts: "Name an insect", "Name an egg dish", "Name a country in East Africa", "Name something that uses steam", and "Name a building material". These original lists contain 57 candidates, ordered by estimated obscurity; they are not verified against the game's answer database.
 
 ## During a game
 
@@ -83,6 +95,14 @@ Without a key, the shared bank, five starter prompts, and your imported banks wo
 
 Structured tracking can recover earlier accepted answers included in the server event history when you join. If structured tracking is unavailable, tracking covers accepted bubbles rendered while the helper runs. A server history that has already been truncated cannot be recovered. Known aliases are matched; unknown alternate names can still slip through.
 
+## Solo modes
+
+On the Daily Dive (`krillion.io/`), Unlimited and the themed packs, Krillify reads the puzzle's questions from the data the game itself loads, and shows suggestions for the one on screen. If it loaded after the page, it falls back to the most prominent text that reads like a question; **Pick** fixes a wrong guess. When the game accepts or rejects your answer, Krillify records the verdict and tier, removes that card and fills the slot. When the results screen loads the full answer sheet after you've played, Krillify saves it too, so the same question in a later Puffer Party or dive starts with real answers. It never asks the server for answers on its own.
+
+## Daily Dive history
+
+`extension/dives.json` holds every Daily Dive's prompts with the answers players got accepted, grouped by the tier the game gave them. It comes from [krillion-dataset](https://github.com/StruggleYang/krillion-dataset) by KrillionHQ / StruggleYang, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Many Puffer Party categories are Daily Dive questions: 158 of the shared bank's 319 prompts appear there word for word. Puffer Party tiers override Daily Dive tiers for the same answer. Turn on **Download new dives each day** in Settings to fetch the latest dataset from `raw.githubusercontent.com` once a day; it's off by default. To rebuild the bundled file: `node tools/import-dives.mjs`.
+
 ## The shared bank
 
 `extension/banks.json` ships with the extension, so every install can answer the prompts in it without an API key. It uses the same format as an imported bank, with an optional `tier` on each answer.
@@ -93,7 +113,9 @@ Structured tracking can recover earlier accepted answers included in the server 
 
 **Other names.** Krillion can accept an answer under a completely different name ("Korean steamed eggs" for "Gyeran-jjim"). The game broadcasts each player's typing preview, so Krillify can tell which accepted answers are yours. When your accepted answer arrives under another name, the card you submitted is cleared too, and if it was a suggestion the game's name is saved as its alias, so the bank learns the two are the same answer. Tiers and verified names always come from what the game reports, never from what you typed. Answers you type yourself are cleared but never saved as aliases, so typos stay out of the bank.
 
-**Random picks.** Suggestions are drawn at random from the six rarest unused answers rather than always the top three, so players sharing the bank spread across more answers.
+**Random picks.** Suggestions are drawn at random from the rarest few unused answers (twice the card count, at least six) rather than always the top ones, so players sharing the bank spread across more answers.
+
+**Similar prompts.** When no bank has the exact prompt, Krillify looks for one worded the same apart from filler words, punctuation and plurals ("Name breakfast cereal brands" and "Name a breakfast cereal brand"). A prompt with any other difference, like "Africa" against "East Africa" or a different letter count, is never used. Borrowed answers are labelled with the prompt they came from, aren't cached, and are replaced as soon as an AI answers the real prompt.
 
 **Maintainer mode** is for whoever runs the repository. In Settings, turn on **Commit bank updates after each game** and give it the repository, a branch (default `bank-updates`), and a [fine-grained token](https://github.com/settings/personal-access-tokens/new) limited to that one repository with only **Contents: read and write**. Chrome asks for access to `api.github.com` at that point; other users never grant it. When a game ends, Krillify merges your new AI answers and verified answers into `banks.json` on that branch and commits it, creating the branch from the default branch if needed. It commits only when something changed, at most once a minute, and **Sync now** runs it on demand. Merge the branch into the default branch to ship the bank to users.
 
@@ -121,7 +143,7 @@ These are format examples, not verified entries from Krillion's accepted-answer 
 
 The page checks for a prompt every **200 ms**. Cached answers avoid the API round trip. A new or exhausted prompt asks the model for up to **18 candidates**, then keeps the extras for later choices. The cache holds up to **300 prompts**, with up to **60 candidates each**.
 
-Cold prompts can take several seconds. The API request has a **14-second deadline** and extension messaging an **18-second deadline** for suggestions. Requests for superseded prompts are cancelled; cancellation does not guarantee that an already-processed request is unbilled. A partial cached batch appears immediately, and any empty slot is topped up in the background while the shown answers stay put.
+Cold prompts can take several seconds. Cloud AI requests have a **14-second deadline**, local and in-browser models **45 seconds**, and extension messaging a **50-second deadline** for suggestions (retried once). Requests for superseded prompts are cancelled; cancellation does not guarantee that an already-processed request is unbilled. A partial cached batch appears immediately, and any empty slot is topped up in the background while the shown answers stay put.
 
 Fast HTTP 5xx failures get one retry after 750 ms, within the messaging deadline. Billing, authentication, rate limits and slow timeouts are not retried automatically. If recommendations stall, try **Retry**, reload the extension, and refresh the game. See [troubleshooting](docs/TROUBLESHOOTING.md).
 
@@ -129,13 +151,13 @@ Fast HTTP 5xx failures get one retry after 750 ms, within the messaging deadline
 
 The API key, cache, verified answers, and used-answer records stay in this browser profile's extension storage. They are not synced. The key is not encrypted locally, but storage access is restricted to extension pages and the background worker.
 
-OpenAI requests contain the category, excluded/cached answer names, and your API authentication. They do not include room chat, player identities, cookies, or room credentials. Requests set `store: false`. No analytics or developer-operated backend is included.
+AI requests contain the category, excluded/cached answer names, answers the game accepted or rejected for it, and your API authentication. They do not include room chat, player identities, cookies, or room credentials. OpenAI requests set `store: false`. The in-browser model runs entirely on your computer; only its weights are downloaded, from Hugging Face. No analytics or developer-operated backend is included.
 
-A read-only page-world adapter observes Puffer Party WebSocket/SSE messages locally and forwards only game identity, phase, category, and accepted answer names/tiers to the overlay. It does not send game actions. It never forwards chat, player identities, cookies or room credentials to the worker or API.
+A read-only page-world adapter observes Puffer Party WebSocket/SSE messages locally and forwards only game identity, phase, category, and accepted answer names/tiers to the overlay. In solo modes it reads copies of the game's own puzzle, verdict and results responses and forwards question texts, your answer and its verdict, and answer sheets. It never makes a request, sends game actions, or forwards chat, player identities, cookies or credentials.
 
 Maintainer mode sends only `banks.json` (prompts, answers, aliases, notes and tiers) to GitHub, using your token. It never includes player names, chat, room codes or keys.
 
-The extension runs on `krillion.io` and `www.krillion.io`; its declared remote API host is `api.openai.com`, and `api.github.com` is an optional permission requested only for maintainer mode. Read the [manifest](extension/manifest.json) and [implementation write-up](docs/WRITEUP.md) for details.
+The extension runs on `krillion.io` and `www.krillion.io`; its declared remote API host is `api.openai.com`. Everything else is an optional permission Chrome asks for when you turn it on: `api.anthropic.com` for Claude, your local server's address, `raw.githubusercontent.com` for Daily Dive updates, and `api.github.com` for maintainer mode. Read the [manifest](extension/manifest.json) and [implementation write-up](docs/WRITEUP.md) for details.
 
 ## Inside the repository
 
@@ -145,7 +167,7 @@ assets/         Original README banner
 docs/           Design write-up, troubleshooting, and artwork notes
 ```
 
-The extension is plain JavaScript, HTML, and CSS using Manifest V3. There are no runtime package dependencies. To check JavaScript syntax with Node.js installed:
+The extension is plain JavaScript, HTML, and CSS using Manifest V3. The only bundled libraries are for the optional in-browser model, in `extension/vendor/` (see its NOTICE). To run the checks with Node.js installed:
 
 ```sh
 node --check extension/background.js
@@ -161,6 +183,9 @@ node tests/worker-refill.cjs
 node tests/worker-bank.cjs
 node tests/worker-prompt.cjs
 node tests/worker-install.cjs
+node tests/dives.cjs
+node tests/ai-providers.cjs
+node tests/solo-events.cjs
 ```
 
 ## Comparing models
@@ -180,6 +205,8 @@ node model-eval.mjs ../extension/banks.json --run    # calls the APIs
 ## Contributing
 
 Useful contributions include verified answer banks, prompt-detection examples, and reproducible bug reports. Include your browser version, extension version, prompt text, and exact error message. Keep API keys and private room details out of reports.
+
+Daily Dive answers come from [krillion-dataset](https://github.com/StruggleYang/krillion-dataset), © KrillionHQ / StruggleYang, under CC BY 4.0; Krillify converts them to its bank format and keeps prompt, answer and tier. The in-browser model uses [transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
 
 The settings page bundles the [VT323](https://fonts.google.com/specimen/VT323) font, © The VT323 Project Authors, under the SIL Open Font License 1.1 ([extension/fonts/OFL.txt](extension/fonts/OFL.txt)).
 

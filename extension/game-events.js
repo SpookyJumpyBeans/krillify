@@ -75,4 +75,109 @@
       if (url.origin === location.origin && match) attach(stream,match[1],'room',true);
     } catch {} return stream;
   }});
+  // Solo modes (Daily Dive, Unlimited, themed packs) talk to the server with fetch. Read the
+  // game's own responses from clones, after the game has them; never delay, change or send a
+  // request. Forwarded: question texts and ids, your answer and the verdict on it, and answer
+  // sheets the game itself loads to show results after you've played.
+  const solo = 'krillify-solo-v1';
+  const fetchType = window.fetch;
+  const known = new Map();
+  const say = data => { try { window.postMessage({channel: solo, ...data}, location.origin); } catch {} };
+  const packPath = /^\/api\/(unlimited|packs\/[a-z0-9-]{1,40})\/([1-9]\d{0,7})(?:\/(submit|reveal))?$/;
+  const promptsOf = list => (Array.isArray(list) ? list : []).slice(0, 40)
+    .filter(p => p && (typeof p.id === 'string' || Number.isInteger(p.id)) && typeof p.text === 'string' && p.text.trim() && p.text.length <= 250)
+    .map(p => ({id: String(p.id), text: p.text.trim()}));
+  const rows = list => (Array.isArray(list) ? list : []).slice(0, 5000).map(row => Array.isArray(row) ? {answer: row[0], score: row[1]} : row)
+    .filter(row => row && typeof row.answer === 'string' && row.answer.trim() && row.answer.length <= 120)
+    .map(row => ({answer: row.answer.trim(), score: Number.isFinite(row.score) ? row.score : null}));
+  function puzzle(scope, prompts) {
+    const list = promptsOf(prompts);
+    if (!list.length) return;
+    known.set(scope, list);
+    say({puzzle: {scope, prompts: list}});
+  }
+  const textFor = (scope, id) => known.get(scope)?.find(p => p.id === String(id))?.text || '';
+  // React Server Components "flight" text: one JSON record per line, "id:value". Only plain
+  // JSON records are parsed; references ("$1", "$@2") are resolved, everything else is ignored.
+  function flight(text) {
+    const records = new Map();
+    for (const line of text.split('\n').slice(0, 5000)) {
+      const match = line.match(/^([0-9a-f]{1,8}):(.*)$/);
+      if (!match || !/^[[{"]/.test(match[2])) continue;
+      try { records.set(match[1], JSON.parse(match[2])); } catch {}
+    }
+    let visits = 0;
+    const resolve = (value, depth = 0) => {
+      const ref = typeof value === 'string' && value.match(/^\$@?([0-9a-f]{1,8})$/);
+      return ref && depth < 20 && records.has(ref[1]) ? resolve(records.get(ref[1]), depth + 1) : value;
+    };
+    const sheets = [];
+    const walk = (value, depth = 0) => {
+      value = resolve(value);
+      if (!value || typeof value !== 'object' || depth > 30 || ++visits > 20000) return;
+      if (typeof resolve(value.promptId) === 'string' && Array.isArray(resolve(value.answers))) {
+        sheets.push({id: resolve(value.promptId), answers: rows(resolve(value.answers).map(row => { row = resolve(row); return row && typeof row === 'object' && !Array.isArray(row) ? {answer: resolve(row.answer), score: resolve(row.score)} : row; }))});
+        return;
+      }
+      for (const child of Object.values(value)) walk(child, depth + 1);
+    };
+    // Walk from the root record; records it references are reached through it.
+    if (records.has('0')) walk(records.get('0')); else for (const record of records.values()) walk(record);
+    return sheets.filter((sheet, i) => sheets.findIndex(other => other.id === sheet.id) === i);
+  }
+  function observe(input, init, response) {
+    let url;
+    try { url = new URL(input instanceof Request ? input.url : String(input), location.href); } catch { return; }
+    if (url.origin !== location.origin) return;
+    const method = String(init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const body = typeof init?.body === 'string' && init.body.length <= 4096 ? init.body : '';
+    const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+    const pack = url.pathname.match(packPath);
+    response.then(async reply => {
+      if (!reply.ok || reply.redirected) return;
+      const read = async limit => { const text = await reply.clone().text(); return text.length <= limit ? text : ''; };
+      if (url.pathname === '/api/today' && method === 'GET') {
+        const data = JSON.parse(await read(200000));
+        if (/^\d{4}-\d{2}-\d{2}$/.test(data?.date || '')) puzzle('daily:' + data.date, data.prompts);
+      } else if (pack && method === 'GET' && !pack[3]) {
+        const data = JSON.parse(await read(200000));
+        puzzle(pack[1] + ':' + pack[2], data?.prompts);
+      } else if (pack && method === 'GET' && pack[3] === 'reveal') {
+        const data = JSON.parse(await read(3000000));
+        const scope = pack[1] + ':' + pack[2];
+        const sheets = (Array.isArray(data?.rounds) ? data.rounds : []).slice(0, 40)
+          .map(r => ({prompt: typeof r?.text === 'string' ? r.text.trim() : textFor(scope, r?.round ?? r?.id), answers: rows(r?.answers)}))
+          .filter(r => r.prompt && r.prompt.length <= 250 && r.answers.length);
+        if (sheets.length) say({reveal: {scope, sheets}});
+      } else if (method === 'POST' && (url.pathname === '/api/submit' || pack?.[3] === 'submit') && body) {
+        const sent = JSON.parse(body), outcome = JSON.parse(await read(16384));
+        if (typeof sent?.answer !== 'string' || !outcome || typeof outcome !== 'object' || outcome.error) return;
+        const scope = pack ? pack[1] + ':' + pack[2] : 'daily:' + sent.date;
+        const id = pack ? sent.round : sent.promptId;
+        // A spelling check or correction is the game asking again, not a verdict.
+        if (outcome.checkSpelling || outcome.correction) return;
+        const accepted = outcome.accepted === true;
+        if (!accepted && outcome.accepted !== false) return;
+        say({result: {scope, prompt: textFor(scope, id), answer: sent.answer.trim().slice(0, 120), accepted,
+          tier: accepted && typeof outcome.tier === 'string' ? outcome.tier.slice(0, 30) : '',
+          // Only "not on the list" counts as a miss; "already tried" and the like don't.
+          miss: !accepted && !/repeat|already|duplicate|tried/i.test(String(outcome.rejectionReason || ''))}});
+      } else if (method === 'POST' && headers.has('next-action') && /^text\/x-component/i.test(reply.headers.get('content-type') || '')) {
+        const text = await read(6000000);
+        const scope = [...known.keys()].filter(key => key.startsWith('daily:')).at(-1);
+        if (!text || !scope) return;
+        const sheets = flight(text).map(s => ({prompt: textFor(scope, s.id), answers: s.answers})).filter(s => s.prompt && s.answers.length);
+        if (sheets.length) say({reveal: {scope, sheets}});
+      }
+    }).catch(() => {});
+  }
+  if (fetchType) window.fetch = function (input, init) {
+    const response = fetchType.apply(this, arguments);
+    try { observe(input, init, response); } catch {}
+    return response;
+  };
+  window.addEventListener('message', event => {
+    if (event.source === window && event.origin === location.origin && event.data?.channel === 'krillify-request-state')
+      for (const [scope, prompts] of known) say({puzzle: {scope, prompts}});
+  });
 })();

@@ -24,13 +24,14 @@
     #prompt{font-size:22px;line-height:1.05;letter-spacing:.5px;overflow-wrap:anywhere;margin-bottom:14px}
     #prompt.idle{font-size:18px;color:var(--dim)}
     #choices{display:grid;gap:10px;padding:4px}
-    .pick,.slot{display:flex;align-items:flex-start;gap:10px;width:100%;min-height:52px;text-align:left;padding:8px 10px 7px;background:var(--key);box-shadow:0 0 0 2px var(--abyss),0 0 0 4px var(--rim);transition:box-shadow .12s}
+    .pick,.slot{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;text-align:left;padding:7px 8px 6px 10px;background:var(--key);box-shadow:0 0 0 2px var(--abyss),0 0 0 4px var(--rim);transition:box-shadow .12s}
     .pick:hover,.pick:focus-visible{outline:0;box-shadow:0 0 0 2px var(--abyss),0 0 0 4px var(--cyan),0 0 16px rgba(77,227,255,.35)}
     .pick:active{transform:translateY(1px)}
     .pick.filled{box-shadow:0 0 0 2px var(--abyss),0 0 0 4px var(--cyan),0 0 16px rgba(77,227,255,.35)}
-    .num{flex:none;width:22px;height:22px;display:grid;place-items:center;font-size:16px;color:var(--abyss);background:var(--cyan);margin-top:1px}
-    .body{min-width:0}
+    .num{flex:none;width:22px;height:22px;display:grid;place-items:center;font-size:16px;color:var(--abyss);background:var(--cyan)}
+    .body{flex:1;min-width:0}
     .pick b{display:block;font-weight:400;font-size:21px;line-height:1;letter-spacing:.6px;overflow-wrap:anywhere}
+    .pick small:empty{display:none}
     .pick small{display:block;font-size:14px;line-height:1.1;color:var(--dim);margin-top:3px;letter-spacing:.3px}
     .slot{align-items:center;justify-content:center;font-size:14px;letter-spacing:2.9px;color:var(--dim);text-transform:uppercase;background:transparent;box-shadow:inset 0 0 0 2px var(--hair)}
     section.busy .slot{animation:pulse 1.1s steps(2) infinite}
@@ -48,14 +49,27 @@
     #next:hover:not(:disabled){color:var(--ink);background:rgba(77,227,255,.12)}
     footer button:disabled{opacity:.4;cursor:default;box-shadow:none}
     #pick.on{color:var(--cyan);border-color:var(--cyan)}
-    .fine{font-size:13px;line-height:1.2;color:var(--dim);margin-top:12px;padding-top:10px;border-top:2px dashed var(--hair)}
+    .pick.typing{box-shadow:0 0 0 2px var(--abyss),0 0 0 4px var(--cyan),0 0 16px rgba(77,227,255,.35);animation:pulse 1.1s steps(2) infinite}
+    .tier{flex:none;font-size:12px;line-height:1;letter-spacing:1.4px;text-transform:uppercase;white-space:nowrap;padding:3px 5px 2px;color:var(--t);box-shadow:inset 0 0 0 1px var(--t)}
+    .tier.krillion{--t:#ffd166;text-shadow:0 0 8px rgba(255,209,102,.5)}.tier.deepcut{--t:var(--cyan)}.tier.rare{--t:#9ce8cb}.tier.tooclever{--t:#c3a6ff}.tier.schooler{--t:var(--drift)}.tier.plankton{--t:var(--dim)}
+    .skip{flex:none;width:20px;height:20px;display:grid;place-items:center;font-size:18px;line-height:1;color:var(--dim);margin-right:-2px}
+    .skip:hover{color:var(--warn)}
+    .pick:not(:hover):not(:focus-visible) .skip{opacity:.45}
+    .fine{font-size:14px;line-height:1.2;color:var(--drift);margin-top:12px;padding-top:10px;border-top:2px dashed var(--hair)}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-    </style><section><header><h2>KRILL<span>IFY</span></h2><div class="rule"></div><button id="min" aria-label="Minimize" title="Minimize">−</button></header><main><span class="label">Category</span><p id="prompt" class="idle">Waiting for a Puffer Party prompt…</p><span class="label">Deep cuts</span><div id="choices" aria-live="polite"></div><p id="status" role="status">Checking settings…</p><footer><button id="next">Next 3</button><button id="pick" title="Click the prompt text on the page">Pick</button><button id="settings">Settings</button></footer><p class="fine">Click an answer to fill the game box, then press Enter. Rarity is estimated; acceptance isn’t guaranteed.</p></main></section>`;
+    </style><section><header><h2>KRILL<span>IFY</span></h2><div class="rule"></div><button id="min" aria-label="Minimize" title="Minimize">−</button></header><main><span class="label">Category</span><p id="prompt" class="idle">Waiting for a prompt…</p><span class="label">Deep cuts</span><div id="choices" aria-live="polite"></div><p id="status" role="status">Checking settings…</p><footer><button id="next">Next</button><button id="pick" title="Click the prompt text on the page">Pick</button><button id="settings">Settings</button></footer><p class="fine">Click or press Alt+number to type an answer. You press Enter. × skips one.</p></main></section>`;
   document.documentElement.append(host);
   const $ = selector => root.querySelector(selector);
   let current = '', generation = 0, busy = false, enabled = false, picking = false, custom = null;
   let lastStatus = 0, failure = false, lastSubmit = '', lastReplace = true, statusTrouble = false, statusOk = false;
   let game = '', lifecycle = null, roomPath = '';
+  // Settings the panel follows: how many cards, how answers are typed, and auto-typing.
+  let slots = 3, typingSpeed = 'natural', autoType = false, autoArmed = true, typingJob = null;
+  // Solo modes: Daily Dive at "/", Unlimited, and the themed packs.
+  const soloPath = () => /^\/(?:$|unlimited(?:\/|$)|packs\/|(?:lexicon|movies|sports|geography|music)(?:\/|$))/.test(location.pathname);
+  const partyPath = () => /^\/party(?:\/|$)/.test(location.pathname);
+  // The current solo puzzle's questions, from the game's own data when the page loaded them.
+  let soloPuzzle = null, soloScan = 0, soloPrompt = '';
   const usedInRoom = new Set();
   // The raw text of every used answer this game, for short-form matching (see sameThing).
   const usedText = new Set();
@@ -119,14 +133,44 @@
     }
     scan();
   });
+  // Answer sheets give a score from 1 to 100; turn it into the game's rarity tiers (approximate).
+  const tierFromScore = score => !Number.isFinite(score) ? 'accepted' : score >= 90 ? 'krillion' : score >= 70 ? 'deepcut' : score >= 45 ? 'rare' : score >= 20 ? 'schooler' : 'plankton';
+  window.addEventListener('message', event => {
+    if (event.source !== window || event.origin !== location.origin || event.data?.channel !== 'krillify-solo-v1' || !soloPath()) return;
+    const {puzzle, result, reveal} = event.data;
+    if (puzzle && typeof puzzle.scope === 'string' && /^[a-z0-9:._/-]{1,80}$/i.test(puzzle.scope) && Array.isArray(puzzle.prompts)) {
+      soloPuzzle = {scope: puzzle.scope, prompts: puzzle.prompts.filter(p => typeof p?.text === 'string').map(p => p.text).slice(0, 40)};
+      syncGame(); return;
+    }
+    if (result && typeof result.answer === 'string' && result.answer.length <= 120) {
+      const prompt = typeof result.prompt === 'string' && result.prompt.trim() ? result.prompt.trim() : current;
+      if (prompt) send({type: 'record', prompt, answers: [{answer: result.answer, tier: result.accepted ? (result.tier || 'accepted') : result.miss ? 'miss' : ''}].filter(x => x.tier)});
+      // Whatever the verdict, this answer is spent for this question.
+      markUsed(result.answer); autoArmed = true;
+      const removed = dropUsed();
+      if (game) { const scope = game; send({type: 'remember', game: scope, answers: [result.answer]}).then(() => { if (removed && game === scope) refill(); }); }
+      $('#status').textContent = result.accepted ? `Accepted${result.tier ? ' · ' + result.tier : ''}. Saved for next time.` : 'Not accepted. Try another card.';
+      return;
+    }
+    if (reveal && Array.isArray(reveal.sheets)) {
+      // The game showed its answer sheet after you played: keep it, so the same question in a
+      // later Puffer Party or dive starts with real answers and tiers.
+      for (const sheet of reveal.sheets.slice(0, 40)) {
+        if (typeof sheet?.prompt !== 'string' || !Array.isArray(sheet.answers)) continue;
+        const answers = sheet.answers.filter(a => typeof a?.answer === 'string').slice(0, 250).map(a => ({answer: a.answer, tier: tierFromScore(a.score)}));
+        if (answers.length) send({type: 'record', prompt: sheet.prompt, answers});
+      }
+    }
+  });
   const answerKey = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   window.postMessage({channel:'krillify-request-state'}, location.origin);
   const cards = () => [...$('#choices').querySelectorAll('.pick')];
+  const skipped = new Set();
   function renumber() {
     cards().forEach((button, index) => { button.querySelector('.num').textContent = index + 1; });
     for (const slot of $('#choices').querySelectorAll('.slot')) slot.remove();
     if (!current || !enabled) return;
-    for (let i = cards().length; i < 3; i++) {
+    for (let i = cards().length; i < slots; i++) {
       const slot = document.createElement('div'); slot.className = 'slot';
       slot.textContent = busy ? 'Diving…' : 'Empty';
       $('#choices').append(slot);
@@ -139,7 +183,7 @@
     if (removed) renumber();
     return removed;
   }
-  const refill = () => { if (current && enabled && game && cards().length < 3) suggest({replace: false}); };
+  const refill = () => { if (current && enabled && game && cards().length < slots) suggest({replace: false}); };
   // Copy of answerWords/sameThing in core.js (content scripts can't import modules); change both
   // together. Krillion often accepts and reports a short form ("Hiball" for "Hiball Energy"), so
   // two answers match when one, spaces ignored, equals the first whole words of the other.
@@ -188,6 +232,15 @@
   }
   function syncGame() {
     const room = location.pathname;
+    if (soloPath()) {
+      // One used list per puzzle: the dive's date or the pack's puzzle number when the game told
+      // us, else the page and today's date.
+      const today = new Date().toISOString().slice(0, 10);
+      const next = 'solo:' + (soloPuzzle?.scope || (room.replace(/[^a-z0-9/-]/gi, '') || '/') + ':' + today + (new URLSearchParams(location.search).get('game')?.replace(/\D/g, '') || ''));
+      lifecycle = {id: next, stage: 'round', category: 0};
+      if (next === game) return false;
+      game = next; usedInRoom.clear(); usedText.clear(); lastSubmit = ''; ++generation; busy = false; current = ''; $('#choices').replaceChildren(); return true;
+    }
     if (!/^\/party\/[^/]+/.test(room)) return false;
     if (liveRoom && liveRoom.game.split(':')[0].toLowerCase() === room.split('/')[2]?.toLowerCase()) {
       const next = room + ':server:' + liveRoom.game;
@@ -230,26 +283,55 @@
     try {
       return await Promise.race([
         chrome.runtime.sendMessage(data),
-        new Promise(resolve => { timer = setTimeout(() => resolve({timedOut: true, error: 'Krillify is taking too long to respond. Click Retry. If it keeps happening, reload the extension and refresh Krillion.'}), data.type === 'suggest' ? 18000 : 6000); })
+        new Promise(resolve => { timer = setTimeout(() => resolve({timedOut: true, error: 'Krillify is taking too long to respond. Click Retry. If it keeps happening, reload the extension and refresh Krillion.'}), data.type === 'suggest' ? 50000 : 6000); })
       ]);
     }
     catch { return {error: 'Extension reloaded. Refresh the game page.'}; }
     finally { clearTimeout(timer); }
   }
   function visible(el) { return !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'; }
+  // Solo pages: the visible text that is one of this puzzle's questions, or, before the puzzle is
+  // known, the most prominent visible text that reads like a question. Pick overrides both.
+  const questionLike = text => text.length >= 8 && text.length <= 200 &&
+    !/answer and pass|how to play|room code|quick play|sign in|leaderboard|share/i.test(text) &&
+    (/^(?:name|list|give|which|what|think of|identify|say)\b/i.test(text) || /\?$/.test(text));
+  function soloDetect() {
+    if (custom && custom.isConnected && visible(custom)) return custom.textContent.trim();
+    if (Date.now() - soloScan < 500) return soloPrompt;
+    soloScan = Date.now();
+    const wanted = new Map((soloPuzzle?.prompts || []).map(text => [answerKey(text), text]));
+    let best = null, bestSize = 0;
+    for (const el of document.body?.querySelectorAll('h1,h2,h3,h4,p,div,span,label,strong') || []) {
+      if (el.childElementCount > 4 || host.contains(el)) continue;
+      const text = el.textContent.replace(/\s+/g, ' ').trim();
+      if (text.length < 4 || text.length > 250) continue;
+      const match = wanted.size ? wanted.get(answerKey(text)) : questionLike(text) ? text : '';
+      if (!match || !visible(el)) continue;
+      const size = parseFloat(getComputedStyle(el).fontSize) || 0;
+      if (size > bestSize) { best = match; bestSize = size; }
+    }
+    return soloPrompt = best || '';
+  }
   function detect() {
-    if (!/^\/party(?:\/|$)/.test(location.pathname)) return '';
+    if (soloPath()) return soloDetect();
+    if (!partyPath()) return '';
     if (liveRoom && liveRoom.game.split(':')[0].toLowerCase() === location.pathname.split('/')[2]?.toLowerCase()) return liveRoom.phase === 'round' ? liveRoom.prompt.trim() : '';
     if (custom && custom.isConnected && visible(custom)) return custom.textContent.trim();
     const nodes = [...document.querySelectorAll('.pf-root .ds-card .prompt')];
     return nodes.reverse().find(el => visible(el) && !/^new category$/i.test(el.textContent.trim()))?.textContent.trim() || '';
   }
   function gameInput() {
+    if (soloPath()) {
+      // The answer box: a visible text field that isn't search, chat, a name or a room code.
+      return [...document.querySelectorAll('input:not([type]), input[type="text"], input[type="search"], textarea')]
+        .find(el => !host.contains(el) && visible(el) && !el.disabled && !el.readOnly &&
+          !/search|chat|name|code|email|password/i.test([el.placeholder, el.getAttribute('aria-label'), el.name, el.id, el.type === 'search' ? 'search' : ''].join(' ')));
+    }
     return [...document.querySelectorAll('.pf-root input.ds-input, .pf-root input[type="text"]')]
       .find(el => visible(el) && !el.disabled && !/chat|name|code/i.test([el.placeholder, el.getAttribute('aria-label')].join(' ')));
   }
   function updateButtons() {
-    $('#next').disabled = !current || busy || !enabled; $('#next').textContent = failure ? 'Retry' : 'Next 3';
+    $('#next').disabled = !current || busy || !enabled; $('#next').textContent = failure ? 'Retry' : `Next ${slots}`;
     $('section').classList.toggle('busy', busy); $('section').classList.toggle('failed', failure);
     renumber();
   }
@@ -261,25 +343,71 @@
     const num = document.createElement('span'); num.className = 'num';
     const body = document.createElement('span'); body.className = 'body';
     const title = document.createElement('b'); title.textContent = item.answer;
-    const note = document.createElement('small'); note.textContent = item.note;
-    body.append(title, note); button.append(num, body);
-    button.addEventListener('click', () => {
-      if (alreadyUsed(item)) { button.remove(); renumber(); $('#status').textContent = 'That answer was already used. Choose another.'; refill(); return; }
-      const input = gameInput();
-      if (!input) { $('#status').textContent = 'Answer box isn’t available yet. Wait for your turn.'; return; }
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      setter.call(input, item.answer); input.dispatchEvent(new Event('input', {bubbles: true})); input.focus();
-      for (const other of cards()) other.classList.toggle('filled', other === button);
-      $('#status').textContent = 'Filled. Press Enter in the game to submit.';
+    const tierNames = {krillion: '1 in a krillion', deepcut: 'deep cut', rare: 'rare', tooclever: 'too clever', schooler: 'schooler', plankton: 'plankton'};
+    let tier = null;
+    if (tierNames[item.tier]) { tier = document.createElement('span'); tier.className = 'tier ' + item.tier; tier.textContent = tierNames[item.tier]; }
+    // Skip: drop this card for the current prompt without counting it as used.
+    const skip = document.createElement('span'); skip.className = 'skip'; skip.textContent = '×';
+    skip.setAttribute('role', 'button'); skip.title = 'Skip this answer'; skip.setAttribute('aria-label', 'Skip ' + item.answer);
+    skip.addEventListener('click', event => {
+      event.stopPropagation();
+      for (const text of [item.answer, ...(item.aliases || [])]) skipped.add(text);
+      button.remove(); renumber(); refill();
     });
+    const note = document.createElement('small'); note.textContent = item.note;
+    body.append(title, note); button.append(...[num, body, tier, skip].filter(Boolean));
+    button.item = item;
+    button.addEventListener('click', () => fill(button));
     return button;
+  }
+  // Put a card's answer in the game box: typed a character at a time like a person would, or all
+  // at once with typing set to instant. Typing stops if the prompt changes, the box goes away, or
+  // you type in it yourself. Krillify never presses Enter; you submit.
+  const speeds = {fast: [30, 70], natural: [70, 140], slow: [120, 220]};
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const between = ([low, high]) => low + Math.random() * (high - low);
+  function setValue(input, value, data) {
+    const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(input, value);
+    input.dispatchEvent(data === undefined ? new Event('input', {bubbles: true}) : new InputEvent('input', {bubbles: true, inputType: 'insertText', data}));
+  }
+  async function fill(button) {
+    const item = button.item;
+    if (alreadyUsed(item)) { button.remove(); renumber(); $('#status').textContent = 'That answer was already used. Choose another.'; refill(); return; }
+    const input = gameInput();
+    if (!input) { $('#status').textContent = 'Answer box isn’t available yet. Wait for your turn.'; return; }
+    const job = typingJob = {}, prompt = current;
+    for (const other of cards()) { other.classList.toggle('filled', other === button); other.classList.toggle('typing', other === button && typingSpeed !== 'instant'); }
+    input.focus();
+    try {
+      if (typingSpeed === 'instant' || !speeds[typingSpeed]) { setValue(input, item.answer); }
+      else {
+        const timing = speeds[typingSpeed];
+        let typed = '';
+        setValue(input, '');
+        $('#status').textContent = `Typing “${item.answer}”…`;
+        for (const letter of Array.from(item.answer)) {
+          await pause(letter === ' ' ? between(timing) * 1.8 : between(timing));
+          // Compare loosely: a game may change case as you type.
+          if (typingJob !== job || current !== prompt || !input.isConnected || input.disabled || input.value.toLowerCase() !== typed.toLowerCase()) {
+            if (typingJob === job) $('#status').textContent = 'Typing stopped.';
+            return;
+          }
+          typed += letter; setValue(input, typed, letter);
+        }
+      }
+      $('#status').textContent = 'Typed. Press Enter in the game to submit.';
+    } finally {
+      button.classList.remove('typing');
+      if (typingJob === job) typingJob = null;
+    }
   }
   // replace: swap the whole bank (new prompt, Next 3). Otherwise only fill the empty slots
   // and leave the cards already shown untouched.
   async function suggest({replace = true, skipShown = false} = {}) {
     if (!current || !enabled || !game) return;
     const keep = replace ? [] : cards();
-    const need = 3 - keep.length;
+    const need = slots - keep.length;
     if (need <= 0) return;
     const version = ++generation, prompt = current;
     lastReplace = replace;
@@ -287,7 +415,7 @@
     $('#status').textContent = replace ? 'Finding obscure answers…' : 'Filling the empty slot…';
     const avoid = (replace ? (skipShown ? cards() : []) : keep).flatMap(button => button.answerTexts);
     let result;
-    const request = {type: 'suggest', game, prompt, want: need, topUp: !replace, excluded: [...avoid, ...usedInRoom, ...usedText]};
+    const request = {type: 'suggest', game, prompt, want: need, topUp: !replace, excluded: [...avoid, ...skipped, ...usedInRoom, ...usedText]};
     try {
       result = await send(request);
       if (result?.timedOut && version === generation) result = await send(request);
@@ -306,12 +434,12 @@
       available.push(item); onScreen.push(...texts);
     }
     if (replace) $('#choices').replaceChildren();
-    for (const item of available.slice(0, Math.max(0, 3 - cards().length))) $('#choices').append(makeCard(item));
+    for (const item of available.slice(0, Math.max(0, slots - cards().length))) $('#choices').append(makeCard(item));
     renumber();
     const count = cards().length;
-    $('#status').textContent = `${result.source || 'Cached suggestions'} · ${count} unused option${count === 1 ? '' : 's'}`;
+    $('#status').textContent = `${result.source || 'Cached suggestions'} · ${count} left`;
     updateButtons();
-    if (count < 3 && (available.length < result.answers.length || result.more)) {
+    if (count < slots && (available.length < result.answers.length || result.more)) {
       // An answer was used while this request ran, or the cache was short: top up the free slots.
       clearTimeout(replacementTimer);
       replacementTimer = setTimeout(() => { if (!busy && current === prompt) refill(); }, 150);
@@ -330,6 +458,13 @@
       }
       if (statusTrouble) { statusTrouble = false; $('#status').textContent = current ? '' : 'Ready. Open a room to begin.'; }
       const wasEnabled = enabled; enabled = !!status?.enabled;
+      typingSpeed = typeof status?.typing === 'string' ? status.typing : 'natural'; autoType = !!status?.autoType;
+      const wanted = Number.isInteger(status?.count) ? Math.min(8, Math.max(1, status.count)) : 3;
+      if (wanted !== slots) {
+        slots = wanted;
+        while (cards().length > slots) cards().at(-1).remove();
+        updateButtons(); refill();
+      }
       if (!statusOk) { statusOk = true; if (enabled && !current) $('#status').textContent = 'Ready. Open a room to begin.'; }
       if (!enabled) {
         if (wasEnabled) { ++generation; busy = false; $('#choices').replaceChildren(); }
@@ -339,13 +474,20 @@
     const prompt = detect();
     if (prompt !== current) {
       if (busy) send({type: 'cancel'});
+      typingJob = null; autoArmed = true; skipped.clear();
       ++generation; busy = false; current = prompt; failure = false; $('#choices').replaceChildren();
-      $('#prompt').textContent = prompt || 'Waiting for a Puffer Party prompt…'; $('#prompt').classList.toggle('idle', !prompt);
+      $('#prompt').textContent = prompt || 'Waiting for a prompt…'; $('#prompt').classList.toggle('idle', !prompt);
       if (prompt && enabled) suggest();
       else if (enabled) $('#status').textContent = 'Ready. Open a room to begin.';
       updateButtons();
     }
-    host.style.display = /^\/party(?:\/|$)/.test(location.pathname) ? '' : 'none';
+    host.style.display = partyPath() || soloPath() ? '' : 'none';
+    // Auto-type: when your answer box opens (your turn in Puffer Party, or a new question in a
+    // solo game), type the top card. Re-armed when the box closes, the prompt changes or an
+    // answer is submitted. It never submits.
+    const input = enabled && current ? gameInput() : null;
+    if (!input) autoArmed = true;
+    else if (autoType && autoArmed && !typingJob && !busy && cards().length && !input.value.trim() && myTurn(input)) { autoArmed = false; fill(cards()[0]); }
   }
   $('#next').onclick = () => failure && !lastReplace ? refill() : suggest({skipShown: !failure});
   $('#settings').onclick = () => send({type: 'settings'});
@@ -359,6 +501,7 @@
   // it, wait for the game's verdict: it ignores Enter when it isn't your turn, and the feed
   // reports both accepted and rejected answers.
   const rememberInput = () => {
+    autoArmed = true; typingJob = null;
     if (feedLive()) {
       const said = gameInput()?.value?.trim();
       if (said && said.length <= 120) pendingSubmit = {text: said, at: Date.now(), game, fromBank: cards().some(button => button.answerTexts.some(text => sameThing(text, said)))};
@@ -380,6 +523,16 @@
   document.addEventListener('submit', event => { if (event.target.contains(gameInput())) rememberInput(); }, true);
   document.addEventListener('click', event => {
     if (event.target.closest?.('.pf-root button[aria-label="Send answer"]')) rememberInput();
+  }, true);
+  // In Puffer Party the box says "Your puffer — type!" on your turn. Other players see what you
+  // type, so auto-type waits for your turn there.
+  const myTurn = input => !partyPath() || (!liveRoom || liveRoom.phase === 'round') && (!input.placeholder || /your puffer/i.test(input.placeholder));
+  // Alt+1 to Alt+8 type that card, from anywhere on the page.
+  document.addEventListener('keydown', event => {
+    if (!event.altKey || event.ctrlKey || event.metaKey || !/^Digit[1-8]$/.test(event.code)) return;
+    const button = cards()[Number(event.code.slice(5)) - 1];
+    if (!button || host.style.display === 'none') return;
+    event.preventDefault(); event.stopPropagation(); fill(button);
   }, true);
   // Drag the panel away from game controls.
   $('header').addEventListener('pointerdown', event => {

@@ -4,7 +4,7 @@
 //
 // Writes dist/store/ (the unpacked store build, for loading and testing) and
 // dist/krillify-<version>-store.zip (the file to upload). The store build differs from
-// extension/ only in its manifest: the listing name, and no GitHub permission, so maintainer
+// extension/ only in its manifest: the listing name, and no GitHub API permission, so maintainer
 // mode is absent (Settings hides it when the permission isn't declared).
 
 import fs from 'node:fs';
@@ -18,12 +18,12 @@ const dist = path.join(root, 'dist');
 const unpacked = path.join(dist, 'store');
 
 const storeName = 'Krillify: Answer Helper for Krillion Puffer Party';
-const storeDescription = "Unofficial helper for Krillion's Puffer Party: three rare answer suggestions for each category, right beside the game.";
+const storeDescription = "Unofficial Krillion helper: rare answer suggestions for Puffer Party, Daily Dive and Unlimited, typed in beside the game.";
 if (storeName.length > 75) throw new Error('Store name is over 75 characters.');
 if (storeDescription.length > 132) throw new Error('Store description is over 132 characters.');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(source, 'manifest.json'), 'utf8'));
-delete manifest.optional_host_permissions;
+manifest.optional_host_permissions = (manifest.optional_host_permissions || []).filter(origin => origin !== 'https://api.github.com/*');
 manifest.name = storeName;
 manifest.short_name = 'Krillify';
 manifest.description = storeDescription;

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Krillify",
-  "version": "1.6.3",
-  "description": "Three obscure Puffer Party suggestions, live prompt detection, and used-answer tracking for each game.",
+  "version": "1.7.0",
+  "description": "Unofficial helper for Krillion: rare answer suggestions for Puffer Party, Daily Dive and Unlimited, beside the game.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -10,13 +10,19 @@
     "128": "icons/icon-128.png"
   },
   "permissions": [
-    "storage"
+    "storage",
+    "offscreen"
   ],
   "host_permissions": [
     "https://api.openai.com/*"
   ],
   "optional_host_permissions": [
-    "https://api.github.com/*"
+    "https://api.github.com/*",
+    "https://raw.githubusercontent.com/*",
+    "https://api.anthropic.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://*/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -55,5 +61,8 @@
     }
   },
   "options_page": "options.html",
-  "minimum_chrome_version": "111"
+  "minimum_chrome_version": "116",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  }
 }

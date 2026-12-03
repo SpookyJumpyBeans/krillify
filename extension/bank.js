@@ -107,3 +107,68 @@ export function serializeBank(bank) {
   return '{\n' + entries.map(([prompt, list]) =>
     `  ${JSON.stringify(prompt)}: [\n${list.map(item => '    ' + compact(item)).join(',\n')}\n  ]`).join(',\n') + '\n}\n';
 }
+
+// Daily Dive history: the public krillion-dataset (CC BY 4.0, KrillionHQ / StruggleYang,
+// https://github.com/StruggleYang/krillion-dataset) lists every daily dive's prompts with the
+// answers players got accepted, grouped by the rarity tier the game gave them. Puffer Party reuses
+// many of these prompts. This keeps prompt, answer and tier only.
+const diveTiers = {'oneinakrillion': 'krillion', 'krillion': 'krillion', 'deepcut': 'deepcut', 'rare': 'rare', 'tooclever': 'tooclever', 'schooler': 'schooler', 'plankton': 'plankton'};
+export function divesToBank(data, perPrompt = 60) {
+  if (!Array.isArray(data)) throw new Error('Unexpected Daily Dive dataset format.');
+  const dives = data.filter(d => Array.isArray(d?.prompts) && /^\d{4}-\d{2}-\d{2}$/.test(d.date || ''))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const prompts = new Map();
+  for (const dive of dives.slice(0, 5000)) for (const p of dive.prompts.slice(0, 30)) {
+    const text = typeof p?.q === 'string' ? p.q.trim() : '';
+    const key = normalize(text);
+    if (!key || text.length > 250 || !Array.isArray(p.tiers)) continue;
+    if (!prompts.has(key)) prompts.set(key, {prompt: text, answers: new Map()});
+    const entry = prompts.get(key);
+    for (const group of p.tiers) {
+      const tier = diveTiers[normalize(group?.name)];
+      if (!tier || !Array.isArray(group.picks)) continue;
+      for (const pick of group.picks.slice(0, 500)) {
+        const answer = typeof pick === 'string' ? pick.trim() : '';
+        const id = normalize(answer);
+        // The newest dive's tier wins: dives are read newest first.
+        if (id && answer.length <= 120 && !entry.answers.has(id)) entry.answers.set(id, {answer, tier});
+      }
+    }
+  }
+  const bank = {};
+  for (const {prompt, answers} of [...prompts.values()].sort((a, b) => a.prompt.localeCompare(b.prompt))) {
+    if (!answers.size) continue;
+    const grouped = {};
+    for (const {answer, tier} of byRarity([...answers.values()]).slice(0, perPrompt)) (grouped[tier] ||= []).push(answer);
+    bank[prompt] = grouped;
+  }
+  return bank;
+}
+// dives.json groups answers by tier to stay small; expand to the bank's list format.
+export function indexDives(bank) {
+  const out = {};
+  if (!bank || typeof bank !== 'object' || Array.isArray(bank)) return indexBank(out);
+  for (const [prompt, grouped] of Object.entries(bank)) {
+    if (!grouped || typeof grouped !== 'object') continue;
+    out[prompt] = tiers.flatMap(tier => Array.isArray(grouped[tier]) ? grouped[tier].map(answer => ({answer, tier})) : []);
+  }
+  return indexBank(out);
+}
+
+// When no bank covers a prompt exactly, a prompt worded almost the same (punctuation, an extra
+// article, singular/plural) is close enough to try. Any difference in a meaningful word, such as
+// "East Africa" against "Africa", or a number or letter restriction, rules a prompt out.
+const filler = new Set(['a', 'an', 'the', 'of', 'any', 'some', 'one', 'that', 'is', 'are', 'or', 'and', 'name', 'give', 'list']);
+const stem = word => word.length > 3 ? word.replace(/(?:ies)$/, 'y').replace(/(?:es|s)$/, '') : word;
+const meaningful = prompt => String(prompt ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .split(/[^a-z0-9]+/).filter(word => word && !filler.has(word)).map(stem);
+export function similarPrompt(prompt, indexes) {
+  const words = meaningful(prompt);
+  if (words.length < 1) return null;
+  const want = [...new Set(words)].sort().join(' ');
+  for (const index of indexes) for (const entry of index.values()) {
+    if (!entry.answers.length) continue;
+    if ([...new Set(meaningful(entry.prompt))].sort().join(' ') === want) return entry;
+  }
+  return null;
+}
