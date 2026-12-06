@@ -1,15 +1,12 @@
-import {normalize, cleanCandidates, tiers} from './core.js';
+import {normalize, cleanCandidates, tiers, tierRank} from './core.js';
+export {tierRank};
 
 // Puffer Party rarity tiers, rarest first. Answers seen accepted in a real game carry the tier
 // the game gave them; "accepted" marks a verified answer whose tier wasn't reported.
-const rank = Object.fromEntries(tiers.map((tier, i) => [tier, [0, 1, 2, 2.5, 3, 4, 5, 99][i]]));
 const acceptedTier = tier => !!tier && tier !== 'miss';
-// Unverified answers (AI guesses, imported lists) rank below every verified tier: a verified
-// common answer is a sure accept, while games have rejected most unverified guesses they judged.
-export const tierRank = item => rank[item?.tier] ?? 6;
 export const cleanTier = value => {
   const tier = normalize(value);
-  return tier in rank ? tier : '';
+  return tiers.includes(tier) ? tier : '';
 };
 
 // Stable sort: verified answers first, rarest tier first; unverified answers after them in the

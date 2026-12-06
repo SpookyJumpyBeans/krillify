@@ -32,6 +32,10 @@ export const starterBanks = {
 // Rarity tiers Puffer Party reports for accepted answers, plus "accepted" when none was given,
 // and "miss" for an answer the game rejected as not on its list (never suggested).
 export const tiers = ['krillion', 'deepcut', 'rare', 'accepted', 'tooclever', 'schooler', 'plankton', 'miss'];
+const tierRanks = Object.fromEntries(tiers.map((tier, i) => [tier, [0, 1, 2, 2.5, 3, 4, 5, 99][i]]));
+// Unverified answers (AI guesses, imported lists) rank below every verified tier: a verified
+// common answer is a sure accept, while games have rejected most unverified guesses they judged.
+export const tierRank = item => tierRanks[item?.tier] ?? 6;
 export function cleanCandidates(values) {
   if (!Array.isArray(values)) return [];
   const seen = new Set();
@@ -49,28 +53,41 @@ export function cleanCandidates(values) {
     return [out];
   });
 }
-// Picks at random from the rarest few unused answers, so players sharing a bank don't all
-// give the same ones. The picks keep their bank order, rarest first.
+// Picks the rarest unused answers: every one in a krillion before any deep cut, then rare, and so
+// on. Only inside the tier that has more answers than open slots is the choice random, so players
+// sharing a bank don't all give the same ones. Unverified answers come from the first few, in the
+// order the AI or bank gave them. The picks come back rarest first.
 export function takeThree(pool, history, excluded = [], limit = 3, random = Math.random) {
   const blocked = new Set([...history, ...excluded].map(normalize));
   // Word lists for short-form matching, so a used "Hiball" also blocks "Hiball Energy" and two
   // forms of one answer are never offered side by side.
   const blockedWords = [...new Set([...history, ...excluded].map(String))].map(answerWords).filter(words => words.length);
   const open = [];
-  for (const item of cleanCandidates(pool)) {
+  const sorted = cleanCandidates(pool).map((item, index) => ({item, index}))
+    .sort((a, b) => tierRank(a.item) - tierRank(b.item) || a.index - b.index).map(x => x.item);
+  for (const item of sorted) {
     const texts = [item.answer, ...item.aliases], keys = texts.map(normalize), words = texts.map(answerWords);
     if (item.tier === 'miss' || keys.some(key => blocked.has(key)) || words.some(w => blockedWords.some(b => sameThing(w, b)))) continue;
     open.push(item);
     keys.forEach(key => blocked.add(key));
     blockedWords.push(...words.filter(w => w.length));
-    if (open.length >= Math.max(6, limit * 2)) break;
   }
-  // Partial Fisher-Yates shuffle of the indexes: always ends, never repeats a pick.
-  const order = open.map((_, index) => index), count = Math.min(limit, open.length);
-  for (let k = 0; k < count; k++) {
-    const j = k + Math.min(order.length - k - 1, Math.floor(random() * (order.length - k)));
-    [order[k], order[j]] = [order[j], order[k]];
+  const picks = [];
+  for (let start = 0; start < open.length && picks.length < limit;) {
+    const rank = tierRank(open[start]);
+    let end = start;
+    while (end < open.length && tierRank(open[end]) === rank) end++;
+    let group = open.slice(start, end);
+    start = end;
+    if (rank >= 6) group = group.slice(0, Math.max(6, limit * 2));
+    // Partial Fisher-Yates shuffle of the indexes: always ends, never repeats a pick.
+    const order = group.map((_, index) => index), count = Math.min(limit - picks.length, group.length);
+    if (count < group.length) for (let k = 0; k < count; k++) {
+      const j = k + Math.min(order.length - k - 1, Math.floor(random() * (order.length - k)));
+      [order[k], order[j]] = [order[j], order[k]];
+    }
+    const chosen = new Set(order.slice(0, count));
+    picks.push(...group.filter((_, index) => chosen.has(index)));
   }
-  const chosen = new Set(order.slice(0, count));
-  return open.filter((_, index) => chosen.has(index));
+  return picks;
 }

@@ -38,7 +38,7 @@ Click a suggestion (or press Alt+1, Alt+2…) and Krillify types it into the ans
 | Feature | Behavior |
 | --- | --- |
 | Automatic prompt detection | Reads game snapshots/patches; falls back to the visible category |
-| Suggestions | Shows 3 to 8 unused answers (your choice) picked at random from the rarest few, rarest first, each with its rarity tier |
+| Suggestions | Shows 3 to 8 unused answers (your choice) rarest tier first (every one in a krillion before any deep cut, and so on), random only within a tier, each with its rarity tier |
 | Typed answers | Clicking a card or pressing Alt+1–8 types the answer into the game box a letter at a time (or instantly). In Puffer Party it then sends it on your turn; in solo modes you press Enter |
 | Auto-type | Optional: types the top card when your answer box opens, waiting for your turn in Puffer Party |
 | Auto-submit | Optional, Puffer Party only: auto-type also sends the answer, with no click |
@@ -190,6 +190,7 @@ node tests/dives.cjs
 node tests/ai-providers.cjs
 node tests/solo-events.cjs
 node tests/fetch-party.cjs
+node tests/rarest.cjs
 ```
 
 ## Comparing models
