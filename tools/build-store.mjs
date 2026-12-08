@@ -39,6 +39,13 @@ const files = [];
   }
 })(source);
 
+// Chrome Web Store rule: a Manifest V3 item may not load code from the web. Refuse to package
+// if any shipped script or page names a CDN that serves JavaScript (a bundled library's default,
+// for example). Data downloads such as model weights or JSON are fine and aren't matched.
+const cdn = /https?:\/\/(cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|esm\.sh|cdn\.skypack\.dev|esm\.run|ga\.jspm\.io)\b/;
+const remoteCode = files.filter(file => /\.(m?js|html)$/.test(file) && cdn.test(fs.readFileSync(path.join(source, file), 'utf8')));
+if (remoteCode.length) throw new Error(`Remote code URL found in ${remoteCode.join(', ')}. The Chrome Web Store takes down MV3 items that load code from a CDN; point it at a bundled file instead.`);
+
 fs.rmSync(unpacked, {recursive: true, force: true});
 const contents = new Map();
 for (const file of files) {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Krillify",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Unofficial helper for Krillion: rare answer suggestions for Puffer Party, Daily Dive and Unlimited, beside the game.",
   "icons": {
     "16": "icons/icon-16.png",
