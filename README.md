@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/kbebohcmldfemnechehdamgcodiacikc"><img alt="Chrome Web Store version" src="https://img.shields.io/chrome-web-store/v/kbebohcmldfemnechehdamgcodiacikc?style=for-the-badge&label=chrome%20web%20store&color=4de3ff&labelColor=0b1a2b&logo=googlechrome&logoColor=4de3ff"></a>
-  <a href="https://chromewebstore.google.com/detail/kbebohcmldfemnechehdamgcodiacikc"><img alt="Chrome Web Store users" src="https://img.shields.io/chrome-web-store/users/kbebohcmldfemnechehdamgcodiacikc?style=for-the-badge&color=ffd166&labelColor=0b1a2b"></a>
+  <a href="https://chromewebstore.google.com/detail/kbebohcmldfemnechehdamgcodiacikc"><img alt="Chrome Web Store last updated" src="https://img.shields.io/chrome-web-store/last-updated/kbebohcmldfemnechehdamgcodiacikc?style=for-the-badge&color=ffd166&labelColor=0b1a2b"></a>
   <a href="https://chromewebstore.google.com/detail/kbebohcmldfemnechehdamgcodiacikc"><img alt="Chrome Web Store rating" src="https://img.shields.io/chrome-web-store/rating/kbebohcmldfemnechehdamgcodiacikc?style=for-the-badge&color=9ce8cb&labelColor=0b1a2b"></a>
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-9ce8cb?style=for-the-badge&logo=opensourceinitiative&logoColor=9ce8cb&labelColor=0b1a2b">
 </p>
